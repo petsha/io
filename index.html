@@ -73,6 +73,14 @@ header.top{display:flex;justify-content:space-between;align-items:flex-start;mar
   #moresheet .mpanel button{display:flex;gap:12px;align-items:center;width:100%;background:none;border:none;padding:11px 12px;border-radius:8px;text-align:left;font-size:15px;color:var(--ink);}
   #moresheet .mpanel button.active{background:var(--accent);color:var(--accent-ink);}
   .searchbar{display:none;}
+  .tablewrap table,.tablewrap thead,.tablewrap tbody,.tablewrap tr,.tablewrap td{display:block;width:100%;}
+  .tablewrap thead{display:none;}
+  .tablewrap tr{padding:10px 2px;border-bottom:1px solid var(--line);}
+  .tablewrap tr:last-child{border-bottom:none;}
+  .tablewrap td{display:flex;justify-content:space-between;align-items:center;gap:14px;white-space:normal;text-align:right;border:none;padding:3px 4px;}
+  .tablewrap td::before{content:attr(data-label);color:var(--ink-dim);font-size:12px;text-align:left;flex:0 0 auto;}
+  .tablewrap td[data-label=""]{justify-content:flex-end;}
+  .tablewrap td[data-label=""]::before{display:none;}
   main{padding:16px 14px 90px;}
   #syncpill{bottom:calc(84px + env(safe-area-inset-bottom,0px)) !important;}
   .toast{bottom:calc(94px + env(safe-area-inset-bottom,0px)) !important;}
@@ -1149,6 +1157,13 @@ function renderSettings(main){
   };
 }
 
+function labelTables(){
+  document.querySelectorAll('#main table').forEach(tb=>{
+    const heads=[...tb.querySelectorAll('thead th')].map(h=>h.textContent.trim());
+    tb.querySelectorAll('tbody tr').forEach(tr=>{ [...tr.children].forEach((td,i)=>{ if(td.dataset.label===undefined) td.dataset.label=heads[i]||''; }); });
+  });
+}
+new MutationObserver(labelTables).observe(document.getElementById('main'),{childList:true,subtree:true});
 render();
 (async function boot(){
   if(!/^https?:/.test(SB_URL)||SB_KEY.startsWith('PASTE')){ showLogin('Not connected yet: the database address and key still need to be added to this file.'); return; }
