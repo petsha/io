@@ -56,23 +56,26 @@ header.top{display:flex;justify-content:space-between;align-items:flex-start;mar
     padding:8px 12px;padding-top:calc(8px + env(safe-area-inset-top,0px));}
   #mobiletop .mtrow{display:flex;align-items:center;gap:8px;}
   #mobiletop .mtrow img{height:26px;width:auto;margin-right:auto;}
-  #mobiletop button{background:none;border:1px solid var(--line);border-radius:10px;padding:6px 10px;color:var(--ink-dim);font-size:18px;line-height:1;}
+  #mobiletop button{background:none;border:1px solid var(--line);border-radius:12px;padding:8px 11px;color:var(--ink-dim);line-height:0;}
+  #mobiletop button svg{width:26px;height:26px;display:block;}
   #mobiletop button.active{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);}
   #mobiletop .msearch{margin-top:8px;}
   #mobilebottom{display:flex;gap:4px;position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--bg-alt);border-top:1px solid var(--line);
     padding:6px 8px calc(6px + env(safe-area-inset-bottom,0px));}
-  #mobilebottom button{flex:1;background:none;border:none;border-radius:10px;padding:9px 0;font-size:22px;line-height:1;color:var(--ink-dim);}
+  #mobilebottom button{flex:1;display:flex;align-items:center;justify-content:center;background:none;border:none;border-radius:12px;padding:11px 0;line-height:0;color:var(--ink-dim);}
+  #mobilebottom button svg{width:32px;height:32px;}
   #mobilebottom button.active{background:var(--accent);color:var(--accent-ink);}
   #moresheet.open{display:block;position:fixed;inset:0;z-index:19;}
   #moresheet .mbg{position:absolute;inset:0;}
-  #moresheet .mpanel{position:absolute;right:8px;bottom:calc(66px + env(safe-area-inset-bottom,0px));background:var(--panel);border:1px solid var(--line);
+  #moresheet .mpanel{position:absolute;right:8px;bottom:calc(78px + env(safe-area-inset-bottom,0px));background:var(--panel);border:1px solid var(--line);
     border-radius:12px;padding:6px;min-width:190px;box-shadow:0 6px 20px rgba(0,0,0,.25);}
-  #moresheet .mpanel button{display:flex;gap:10px;align-items:center;width:100%;background:none;border:none;padding:11px 12px;border-radius:8px;text-align:left;font-size:15px;color:var(--ink);}
+  #moresheet .mpanel button svg{width:24px;height:24px;flex:0 0 auto;}
+  #moresheet .mpanel button{display:flex;gap:12px;align-items:center;width:100%;background:none;border:none;padding:11px 12px;border-radius:8px;text-align:left;font-size:15px;color:var(--ink);}
   #moresheet .mpanel button.active{background:var(--accent);color:var(--accent-ink);}
   .searchbar{display:none;}
   main{padding:16px 14px 90px;}
-  #syncpill{bottom:calc(70px + env(safe-area-inset-bottom,0px)) !important;}
-  .toast{bottom:calc(80px + env(safe-area-inset-bottom,0px)) !important;}
+  #syncpill{bottom:calc(84px + env(safe-area-inset-bottom,0px)) !important;}
+  .toast{bottom:calc(94px + env(safe-area-inset-bottom,0px)) !important;}
 }
 
 /* cards / tables */
@@ -407,6 +410,20 @@ function toast(msg){
 }
 
 /* ---------- nav ---------- */
+const _svg=p=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+p+'</svg>';
+const ICONS={
+  bookings:_svg('<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M9 12h6M9 16h6"/>'),
+  invoices:_svg('<path d="M5 2h14v20l-3.5-2-3.5 2-3.5-2L5 22z"/><path d="M9 8h6M9 12h6M9 16h3"/>'),
+  customers:_svg('<path d="M17 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2"/><circle cx="10" cy="7" r="4"/><path d="M21 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>'),
+  quotes:_svg('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h8M8 9h2"/>'),
+  dashboard:_svg('<rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/>'),
+  expenses:_svg('<path d="M20 12V8H6a2 2 0 0 1 0-4h12v4"/><path d="M4 6v12a2 2 0 0 0 2 2h14v-4"/><path d="M18 12a2 2 0 0 0 0 4h4v-4z"/>'),
+  damage:_svg('<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/>'),
+  reports:_svg('<path d="M3 3v18h18"/><path d="M8 17v-5M13 17V7M18 17v-8"/>'),
+  settings:_svg('<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>'),
+  search:_svg('<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>'),
+  more:_svg('<circle cx="5" cy="12" r="1.8" fill="currentColor"/><circle cx="12" cy="12" r="1.8" fill="currentColor"/><circle cx="19" cy="12" r="1.8" fill="currentColor"/>')
+};
 const TABS=[
   ['dashboard','Dashboard','📊'],
   ['bookings','Bookings','🧾'],
@@ -442,8 +459,8 @@ function renderNav(){
   const m=document.getElementById('mobiletop');
   const searchable=['bookings','quotes','invoices','customers'].includes(route);
   m.innerHTML='<div class="mtrow"><img src="'+LOGO_URI+'" alt="'+escapeHtml(state.settings.name)+'">'
-    +(searchable?'<button id="mSearchBtn" title="Search" aria-label="Search" class="'+(msearchOpen?'active':'')+'">🔍</button>':'')
-    +'<button id="mSetBtn" title="Settings" aria-label="Settings" class="'+(route==='settings'?'active':'')+'">⚙️</button></div>'
+    +(searchable?'<button id="mSearchBtn" title="Search" aria-label="Search" class="'+(msearchOpen?'active':'')+'">'+ICONS.search+'</button>':'')
+    +'<button id="mSetBtn" title="Settings" aria-label="Settings" class="'+(route==='settings'?'active':'')+'">'+ICONS.settings+'</button></div>'
     +(searchable&&msearchOpen?'<input class="msearch" id="mSearchInput" placeholder="Search…" value="'+escapeHtml(msearchQ)+'">':'');
   document.getElementById('mSetBtn').onclick=()=>{ location.hash='#settings'; };
   const sb=document.getElementById('mSearchBtn');
@@ -451,20 +468,20 @@ function renderNav(){
   const si=document.getElementById('mSearchInput');
   if(si) si.oninput=()=>{ msearchQ=si.value; applyMobileSearch(); };
 
-  const MAIN=['bookings','invoices','customers','quotes'];
+  const MAIN=['bookings','invoices','customers'];
   const bt=document.getElementById('mobilebottom');
   bt.innerHTML='';
   MAIN.forEach(id=>{
     const tb=TABS.find(x=>x[0]===id);
     const b=document.createElement('button');
-    b.title=tb[1]; b.setAttribute('aria-label',tb[1]); b.textContent=tb[2];
+    b.title=tb[1]; b.setAttribute('aria-label',tb[1]); b.innerHTML=ICONS[id];
     b.className=route===id?'active':'';
     b.onclick=()=>{ moreOpen=false; if(route===id) renderNav(); else location.hash='#'+id; };
     bt.appendChild(b);
   });
   const rest=TABS.filter(x=>!MAIN.includes(x[0])&&x[0]!=='settings');
   const mb=document.createElement('button');
-  mb.title='More'; mb.setAttribute('aria-label','More'); mb.textContent='⋯';
+  mb.title='More'; mb.setAttribute('aria-label','More'); mb.innerHTML=ICONS.more;
   mb.className=(moreOpen||rest.some(x=>x[0]===route))?'active':'';
   mb.onclick=()=>{ moreOpen=!moreOpen; renderNav(); };
   bt.appendChild(mb);
@@ -475,7 +492,7 @@ function renderNav(){
   const panel=ms.querySelector('.mpanel');
   rest.forEach(([id,label,icon])=>{
     const b=document.createElement('button');
-    b.className=route===id?'active':''; b.textContent=icon+'  '+label;
+    b.className=route===id?'active':''; b.innerHTML=ICONS[id]+'<span>'+label+'</span>';
     b.onclick=()=>{ moreOpen=false; if(route===id) renderNav(); else location.hash='#'+id; };
     panel.appendChild(b);
   });
