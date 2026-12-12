@@ -8,8 +8,9 @@
 <link href="./Kieltec — Workshop Manager_files/css2" rel="stylesheet">
 <style>
 :root{
-  --bg:#F3F1EC; --bg-alt:#E7E3D9; --panel:#FFFFFF; --ink:#1B1E20; --ink-dim:#5B6266;
-  --line:#D9D4C8; --accent:#C97A2B; --accent-ink:#FFFFFF; --good:#2E7D4F; --bad:#B3452F;
+  --bg:#F4F9FF; --bg-alt:#EAF4FF; --panel:#FFFFFF; --ink:#12263A; --ink-dim:#5C7389;
+  --line:#CFE3F5; --accent:#2B87DB; --accent-ink:#FFFFFF;
+  --bg-grad:linear-gradient(160deg,#FFFFFF 0%,#DCEEFF 100%); --accent-grad:linear-gradient(135deg,#63BBF7 0%,#2B87DB 100%); --good:#2E7D4F; --bad:#B3452F;
   --radius:10px; --sans:'Space Grotesk',system-ui,sans-serif; --mono:'JetBrains Mono',monospace;
   box-sizing:border-box;
   padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px);
@@ -17,16 +18,16 @@
 @media (prefers-color-scheme: dark){
   :root:not([data-theme="light"]){
     --bg:#15171A; --bg-alt:#1D2023; --panel:#1F2226; --ink:#EDEAE2; --ink-dim:#9BA1A5;
-    --line:#33373B; --accent:#E0913C; --accent-ink:#151719; --good:#4FAF77; --bad:#E06A4E;
+    --line:#33373B; --accent:#E0913C; --accent-ink:#151719; --good:#4FAF77; --bad:#E06A4E; --bg-grad:var(--bg); --accent-grad:var(--accent);
   }
 }
 :root[data-theme="dark"]{
   --bg:#15171A; --bg-alt:#1D2023; --panel:#1F2226; --ink:#EDEAE2; --ink-dim:#9BA1A5;
-  --line:#33373B; --accent:#E0913C; --accent-ink:#151719; --good:#4FAF77; --bad:#E06A4E;
+  --line:#33373B; --accent:#E0913C; --accent-ink:#151719; --good:#4FAF77; --bad:#E06A4E; --bg-grad:var(--bg); --accent-grad:var(--accent);
 }
 *{box-sizing:border-box;}
 html{scroll-padding-top:env(safe-area-inset-top,0px);}
-body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);min-height:100%;}
+body{margin:0;background:var(--bg-grad,var(--bg));background-attachment:fixed;color:var(--ink);font-family:var(--sans);min-height:100%;}
 h1,h2,h3{font-weight:600;letter-spacing:-.01em;margin:0 0 4px;}
 .mono{font-family:var(--mono);}
 button,input,select,textarea{font-family:inherit;font-size:14px;color:var(--ink);}
@@ -43,7 +44,7 @@ nav#side .brand span{color:var(--ink-dim);font-size:12px;}
 nav#side button.tab{display:flex;align-items:center;gap:8px;width:100%;text-align:left;background:none;border:none;
   padding:10px 10px;border-radius:8px;color:var(--ink-dim);font-size:14px;margin-bottom:2px;}
 nav#side button.tab:hover{background:var(--panel);color:var(--ink);}
-nav#side button.tab.active{background:var(--accent);color:var(--accent-ink);}
+nav#side button.tab.active{background:var(--accent-grad);color:var(--accent-ink);}
 main{flex:1;min-width:0;padding:22px 26px 60px;max-width:1100px;}
 header.top{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:18px;gap:12px;flex-wrap:wrap;}
 .themebtn{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:7px 10px;color:var(--ink-dim);}
@@ -58,21 +59,22 @@ header.top{display:flex;justify-content:space-between;align-items:flex-start;mar
   #mobiletop .mtrow img{height:26px;width:auto;margin-right:auto;}
   #mobiletop button{background:none;border:1px solid var(--line);border-radius:12px;padding:8px 11px;color:var(--ink-dim);line-height:0;}
   #mobiletop button svg{width:26px;height:26px;display:block;}
-  #mobiletop button.active{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);}
+  #mobiletop button.active{background:var(--accent-grad);color:var(--accent-ink);border-color:var(--accent);}
   #mobiletop .msearch{margin-top:8px;}
   #mobilebottom{display:flex;gap:4px;position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--bg-alt);border-top:1px solid var(--line);
     padding:6px 8px calc(6px + env(safe-area-inset-bottom,0px));}
   #mobilebottom button{flex:1;display:flex;align-items:center;justify-content:center;background:none;border:none;border-radius:12px;padding:11px 0;line-height:0;color:var(--ink-dim);}
   #mobilebottom button svg{width:32px;height:32px;}
-  #mobilebottom button.active{background:var(--accent);color:var(--accent-ink);}
+  #mobilebottom button.active{background:var(--accent-grad);color:var(--accent-ink);}
   #moresheet.open{display:block;position:fixed;inset:0;z-index:19;}
   #moresheet .mbg{position:absolute;inset:0;}
   #moresheet .mpanel{position:absolute;right:8px;bottom:calc(78px + env(safe-area-inset-bottom,0px));background:var(--panel);border:1px solid var(--line);
     border-radius:12px;padding:6px;min-width:190px;box-shadow:0 6px 20px rgba(0,0,0,.25);}
   #moresheet .mpanel button svg{width:24px;height:24px;flex:0 0 auto;}
   #moresheet .mpanel button{display:flex;gap:12px;align-items:center;width:100%;background:none;border:none;padding:11px 12px;border-radius:8px;text-align:left;font-size:15px;color:var(--ink);}
-  #moresheet .mpanel button.active{background:var(--accent);color:var(--accent-ink);}
-  .searchbar{display:none;}
+  #moresheet .mpanel button.active{background:var(--accent-grad);color:var(--accent-ink);}
+  .searchbar,.searchbar.open{display:none;}
+  .searchtoggle{display:none;}
   .tablewrap table,.tablewrap thead,.tablewrap tbody,.tablewrap tr,.tablewrap td{display:block;width:100%;}
   .tablewrap thead{display:none;}
   .tablewrap tr{padding:10px 2px;border-bottom:1px solid var(--line);}
@@ -122,11 +124,13 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--accent);outline-
 #lightbox{position:fixed;inset:0;background:rgba(0,0,0,.85);display:none;align-items:center;justify-content:center;flex-direction:column;z-index:60;padding:20px;}
 #lightbox img{max-width:92vw;max-height:80vh;border-radius:8px;}
 #lightbox button{margin-top:14px;}
-.btn{background:var(--accent);color:var(--accent-ink);border:none;border-radius:8px;padding:9px 16px;font-weight:600;font-size:14px;}
+.btn{background:var(--accent-grad);color:var(--accent-ink);border:none;border-radius:8px;padding:9px 16px;font-weight:600;font-size:14px;}
 .btn.ghost{background:none;border:1px solid var(--line);color:var(--ink);font-weight:500;}
 .btn.small{padding:6px 10px;font-size:13px;}
 .btn.danger{background:var(--bad);color:#fff;}
-.searchbar{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;}
+.searchbar{display:none;gap:8px;margin-bottom:12px;flex-wrap:wrap;}
+.searchbar.open{display:flex;}
+.searchtoggle svg{width:18px;height:18px;display:block;}
 .searchbar input{flex:1;min-width:160px;}
 .toolbar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;}
 .empty{color:var(--ink-dim);padding:20px 4px;text-align:center;font-size:14px;}
@@ -505,6 +509,15 @@ function renderNav(){
     panel.appendChild(b);
   });
 }
+function wireSearchToggle(){
+  const b=document.getElementById('searchToggle'), sb=document.querySelector('.searchbar');
+  if(!b||!sb) return;
+  b.onclick=()=>{
+    const inp=sb.querySelector('input'); sb.classList.toggle('open');
+    if(sb.classList.contains('open')) inp.focus();
+    else { inp.value=''; inp.dispatchEvent(new Event('input')); }
+  };
+}
 function applyMobileSearch(){
   const el=document.getElementById('jobSearch')||document.getElementById('custSearch');
   if(!el) return;
@@ -576,7 +589,7 @@ function renderJobs(kind){
   const title = kindTitle(kind);
   main.innerHTML = `
   <header class="top"><div><h1>${title}</h1><div style="color:var(--ink-dim);font-size:13px">${kindBlurb(kind)}</div></div>
-  <div class="toolbar"><button class="btn ghost" id="importJobBtn">Import CSV</button><button class="btn" id="newJobBtn">New ${kindLabel(kind)}</button></div></header>
+  <div class="toolbar"><button class="btn ghost searchtoggle" id="searchToggle" title="Search" aria-label="Search">${ICONS.search}</button><button class="btn ghost" id="importJobBtn">Import CSV</button><button class="btn" id="newJobBtn">New ${kindLabel(kind)}</button></div></header>
   <div class="searchbar"><input id="jobSearch" placeholder="Search by customer or item…"></div>
   <div class="card"><div class="tablewrap" id="jobTable"></div></div>
   <input type="file" id="jobCsvFile" accept=".csv" style="display:none">`;
@@ -584,6 +597,7 @@ function renderJobs(kind){
   document.getElementById('importJobBtn').onclick=()=>document.getElementById('jobCsvFile').click();
   document.getElementById('jobCsvFile').onchange=(e)=>importJobsCSV(kind,e);
   document.getElementById('jobSearch').oninput=(e)=>drawJobTable(kind, e.target.value);
+  wireSearchToggle();
   drawJobTable(kind,'');
 }
 function drawJobTable(kind, q){
@@ -867,12 +881,13 @@ function importJobsCSV(kind,e){
 function renderCustomers(main){
   main.innerHTML = `
   <header class="top"><div><h1>Customers</h1><div style="color:var(--ink-dim);font-size:13px">${state.customers.length} saved</div></div>
-  <div class="toolbar"><button class="btn ghost" id="importBtn">Import CSV</button><button class="btn ghost" id="exportBtn">Export CSV</button><button class="btn" id="addCustBtn">Add customer</button></div></header>
+  <div class="toolbar"><button class="btn ghost searchtoggle" id="searchToggle" title="Search" aria-label="Search">${ICONS.search}</button><button class="btn ghost" id="importBtn">Import CSV</button><button class="btn ghost" id="exportBtn">Export CSV</button><button class="btn" id="addCustBtn">Add customer</button></div></header>
   <div class="searchbar"><input id="custSearch" placeholder="Search customers…"></div>
   <div class="card"><div class="tablewrap" id="custTable"></div></div>
   <input type="file" id="csvFile" accept=".csv" style="display:none">`;
   document.getElementById('addCustBtn').onclick=()=>openCustForm(null);
   document.getElementById('custSearch').oninput=(e)=>drawCustTable(e.target.value);
+  wireSearchToggle();
   document.getElementById('exportBtn').onclick=exportCustomersCSV;
   document.getElementById('importBtn').onclick=()=>document.getElementById('csvFile').click();
   document.getElementById('csvFile').onchange=importCustomersCSV;
