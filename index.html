@@ -88,6 +88,7 @@ header.top{display:flex;justify-content:space-between;align-items:flex-start;mar
   .tablewrap tr:last-child{border-bottom:none;}
   .tablewrap td{display:flex;justify-content:space-between;align-items:center;gap:14px;white-space:normal;text-align:right;border:none;padding:3px 4px;}
   .tablewrap td::before{content:attr(data-label);color:var(--ink-dim);font-size:12px;text-align:left;flex:0 0 auto;}
+  .tablewrap td:empty{display:none;}
   .tablewrap td[data-label=""]{justify-content:flex-end;}
   .tablewrap td[data-label=""]::before{display:none;}
   main{padding:16px 14px 90px;}
@@ -102,6 +103,11 @@ header.top{display:flex;justify-content:space-between;align-items:flex-start;mar
 .stat{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;}
 .stat .num{font-family:var(--mono);font-size:24px;font-weight:700;}
 .stat .lbl{color:var(--ink-dim);font-size:12px;margin-top:2px;}
+button.stat{text-align:left;width:100%;font:inherit;color:inherit;cursor:pointer;}
+button.stat:hover{border-color:var(--accent);}
+.stat .more{color:var(--accent);font-size:12px;margin-top:6px;}
+.periodbar .row{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;}
+.periodbar .row .field{flex:1;min-width:130px;}
 table{width:100%;border-collapse:collapse;font-size:13.5px;}
 .tablewrap{overflow-x:auto;max-width:100%;}
 th{text-align:left;color:var(--ink-dim);font-weight:500;font-size:12px;text-transform:none;border-bottom:1px solid var(--line);padding:8px 8px;white-space:nowrap;}
@@ -256,7 +262,7 @@ function showLogin(msg){
   o.innerHTML='<form id="lgf" style="width:100%;max-width:340px;display:flex;flex-direction:column;gap:10px"><h2 style="margin:0">Kieltec Workshop Manager</h2><input id="lg_e" type="email" placeholder="Email" autocomplete="username" required style="padding:12px;font-size:16px"><input id="lg_p" type="password" placeholder="Password" autocomplete="current-password" required style="padding:12px;font-size:16px"><button class="btn" type="submit" style="padding:12px;font-size:16px">Log in</button><div id="lg_m" style="color:#b00020;min-height:20px">'+(msg||'')+'</div></form>';
   document.getElementById('lgf').onsubmit=async(ev)=>{
     ev.preventDefault(); const m=document.getElementById('lg_m'); m.textContent='Logging in…';
-    try{ await doLogin(document.getElementById('lg_e').value.trim(),document.getElementById('lg_p').value); o.remove(); await startSync(); }
+    try{ await doLogin(document.getElementById('lg_e').value.trim(),document.getElementById('lg_p').value); lastTouch=Date.now(); try{ localStorage.setItem('kieltec_last_active',String(lastTouch)); }catch(e2){} o.remove(); await startSync(); }
     catch(err){ m.textContent=err.message||'Login failed'; }
   };
 }
@@ -369,7 +375,7 @@ async function mergeData(data){
 function nextNo(list){ return (list.reduce((m,r)=>Math.max(m,r.no||0),0))+1; }
 function uid(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,6); }
 function fmt(n){ n=Number(n||0); return 'R '+n.toLocaleString('en-ZA',{minimumFractionDigits:2,maximumFractionDigits:2}); }
-function today(){ return new Date().toISOString().slice(0,10); }
+function today(){ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
 function monthKey(d){ return (d||'').slice(0,7); }
 function itemsTotal(items){ return (items||[]).reduce((s,i)=>s+(Number(i.price)||0)*(Number(i.qty)||1),0); }
 
@@ -450,7 +456,7 @@ function renderNav(){
   const si=document.getElementById('mSearchInput');
   if(si) si.oninput=()=>{ msearchQ=si.value; applyMobileSearch(); };
 
-  const MAIN=['bookings','invoices','customers'];
+  const MAIN=['bookings','invoices','quotes'];
   const bt=document.getElementById('mobilebottom');
   bt.innerHTML='';
   MAIN.forEach(id=>{
@@ -517,35 +523,93 @@ function render(){
 }
 
 /* ---------- dashboard ---------- */
+const MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
+const MONTHS_S=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+function monthName(mk){ const p=String(mk||'').split('-'); return (MONTHS[(+p[1])-1]||mk)+' '+p[0]; }
+function niceDate(d){ const p=String(d||'').split('-'); if(p.length!==3) return d||''; return (+p[2])+' '+(MONTHS_S[(+p[1])-1]||p[1])+' '+p[0]; }
+function longDate(d){ const p=String(d||'').split('-'); if(p.length!==3) return d||''; return (+p[2])+' '+(MONTHS[(+p[1])-1]||p[1])+' '+p[0]; }
+let dashMode='month', dashMonth=monthKey(today()), dashDay=today();
+function inPeriod(d){ if(!d) return false; return dashMode==='day' ? d===dashDay : monthKey(d)===dashMonth; }
+function periodLabel(){ return dashMode==='day' ? longDate(dashDay) : monthName(dashMonth); }
+function dashData(){
+  const inv=state.invoices.filter(i=>inPeriod(i.date));
+  const unpaid=state.invoices.filter(i=>!i.paid);
+  const exps=state.expenses.filter(e=>inPeriod(e.date));
+  const books=state.bookings.filter(b=>inPeriod(b.date));
+  const sum=a=>a.reduce((s,r)=>s+itemsTotal(r.items),0);
+  return {inv,unpaid,exps,books,invTotal:sum(inv),outTotal:sum(unpaid),expTotal:exps.reduce((s,e)=>s+Number(e.amount||0),0),bookTotal:sum(books)};
+}
 function renderDashboard(main){
-  const mk=monthKey(today());
-  const incomeThisMonth = state.invoices.filter(i=>monthKey(i.date)===mk).reduce((s,i)=>s+itemsTotal(i.items),0);
-  const outstanding = state.invoices.filter(i=>!i.paid).reduce((s,i)=>s+itemsTotal(i.items),0);
-  const expensesThisMonth = state.expenses.filter(e=>monthKey(e.date)===mk).reduce((s,e)=>s+Number(e.amount||0),0);
-  const openBookings = state.bookings.filter(b=>!b.paid).length;
-
+  const pl=periodLabel(), d=dashData();
+  const day=dashMode==='day';
   main.innerHTML = `
-  <header class="top"><div><h1>Dashboard</h1><div style="color:var(--ink-dim);font-size:13px">Overview of the workshop, updated live from your records.</div></div></header>
+  <header class="top"><div><h1>Dashboard</h1><div style="color:var(--ink-dim);font-size:13px">Pick a month or a day, then tap a box for the summary.</div></div></header>
+  <div class="card periodbar"><div class="row">
+    <div class="field"><label>View by</label><select id="dashMode"><option value="month" ${day?'':'selected'}>Month</option><option value="day" ${day?'selected':''}>Day</option></select></div>
+    <div class="field"><label>${day?'Date':'Month'}</label><input id="dashPick" type="${day?'date':'month'}" value="${day?dashDay:dashMonth}"></div>
+    <div class="field" style="flex:0 0 auto"><button class="btn ghost" id="dashNow">${day?'Today':'This month'}</button></div>
+  </div><h2 style="margin:12px 0 0">${pl}</h2></div>
   <div class="grid stat-grid">
-    <div class="stat"><div class="num">${fmt(incomeThisMonth)}</div><div class="lbl">Invoiced this month</div></div>
-    <div class="stat"><div class="num">${fmt(outstanding)}</div><div class="lbl">Outstanding (unpaid invoices)</div></div>
-    <div class="stat"><div class="num">${fmt(expensesThisMonth)}</div><div class="lbl">Expenses this month</div></div>
-    <div class="stat"><div class="num">${openBookings}</div><div class="lbl">Open bookings (unpaid)</div></div>
+    <button class="stat" data-s="invoiced"><div class="num">${fmt(d.invTotal)}</div><div class="lbl">Invoiced — ${pl}</div><div class="more">${d.inv.length} invoice${d.inv.length===1?'':'s'} · tap for summary ›</div></button>
+    <button class="stat" data-s="outstanding"><div class="num">${fmt(d.outTotal)}</div><div class="lbl">Outstanding (all unpaid invoices)</div><div class="more">${d.unpaid.length} unpaid · tap for summary ›</div></button>
+    <button class="stat" data-s="expenses"><div class="num">${fmt(d.expTotal)}</div><div class="lbl">Expenses — ${pl}</div><div class="more">${d.exps.length} expense${d.exps.length===1?'':'s'} · tap for summary ›</div></button>
+    <button class="stat" data-s="bookings"><div class="num">${d.books.length}</div><div class="lbl">Bookings — ${pl}</div><div class="more">${d.books.filter(b=>!b.paid).length} open · tap for summary ›</div></button>
   </div>
   <div class="card">
-    <h3>Recent activity</h3>
+    <h3>Activity — ${pl}</h3>
     <div class="tablewrap">${recentTable()}</div>
-  </div>
-`;
+  </div>`;
+  main.querySelectorAll('button.stat').forEach(b=>b.onclick=()=>openDashSummary(b.dataset.s));
+  document.getElementById('dashMode').onchange=(e)=>{ dashMode=e.target.value; render(); };
+  document.getElementById('dashPick').onchange=(e)=>{ if(!e.target.value) return; if(dashMode==='day') dashDay=e.target.value; else dashMonth=e.target.value; render(); };
+  document.getElementById('dashNow').onclick=()=>{ dashDay=today(); dashMonth=monthKey(today()); render(); };
 }
 function recentTable(){
   const rows=[...state.bookings.map(b=>({...b,kind:'Booking'})), ...state.invoices.map(i=>({...i,kind:'Invoice'}))]
-    .sort((a,b)=>(b.date||'').localeCompare(a.date||'')).slice(0,8);
-  if(!rows.length) return '<div class="empty">No activity yet — create your first booking or invoice.</div>';
+    .filter(r=>inPeriod(r.date)).sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(b.no-a.no));
+  if(!rows.length) return '<div class="empty">No bookings or invoices in '+periodLabel()+'.</div>';
   return `<table><thead><tr><th>Type</th><th>No.</th><th>Customer</th><th>Date</th><th>Amount</th><th>Status</th></tr></thead><tbody>
-  ${rows.map(r=>`<tr><td>${r.kind}</td><td class="mono">#${r.no}</td><td>${escapeHtml(r.customerName)}</td><td>${r.date||''}</td><td class="mono">${fmt(itemsTotal(r.items))}</td>
+  ${rows.map(r=>`<tr class="clickable" onclick="openJobForm('${r.kind==='Booking'?'bookings':'invoices'}','${r.id}')"><td>${r.kind}</td><td class="mono">#${r.no}</td><td>${escapeHtml(r.customerName)}</td><td>${niceDate(r.date)}</td><td class="mono">${fmt(itemsTotal(r.items))}</td>
   <td><span class="badge ${r.paid?'paid':'unpaid'}">${r.paid?'Paid':'Unpaid'}</span></td></tr>`).join('')}
   </tbody></table>`;
+}
+function sumLines(arr){
+  return '<div style="margin-bottom:12px">'+arr.map(([a,b])=>`<div style="display:flex;justify-content:space-between;gap:12px;padding:5px 0;border-bottom:1px solid var(--line)"><span>${a}</span><b class="mono">${b}</b></div>`).join('')+'</div>';
+}
+function jobRowsHtml(kind,rows){
+  if(!rows.length) return '<div class="empty">Nothing to show.</div>';
+  return `<table><thead><tr><th>No.</th><th>Customer</th><th>Date</th><th>Items</th><th>Total</th><th>Status</th></tr></thead><tbody>
+  ${rows.map(r=>`<tr class="clickable" onclick="openJobForm('${kind}','${r.id}')"><td class="mono">#${r.no}</td><td>${escapeHtml(r.customerName)}</td><td>${niceDate(r.date)}</td><td>${escapeHtml((r.items||[]).map(i=>i.model).filter(Boolean).join(', ')||'—')}</td><td class="mono">${fmt(itemsTotal(r.items))}</td><td><span class="badge ${r.paid?'paid':'unpaid'}">${r.paid?'Paid':'Unpaid'}</span></td></tr>`).join('')}
+  </tbody></table>`;
+}
+function openDashSummary(which){
+  const pl=periodLabel(), d=dashData(), byDate=(a,b)=>(b.date||'').localeCompare(a.date||'')||((b.no||0)-(a.no||0));
+  const total=a=>a.reduce((s,r)=>s+itemsTotal(r.items),0);
+  let title='', lines='', table='';
+  if(which==='invoiced'){
+    const rows=[...d.inv].sort(byDate), paid=rows.filter(r=>r.paid), up=rows.filter(r=>!r.paid);
+    title='Invoiced — '+pl;
+    lines=sumLines([['Invoices',rows.length],['Total invoiced',fmt(total(rows))],['Paid ('+paid.length+')',fmt(total(paid))],['Not yet paid ('+up.length+')',fmt(total(up))]]);
+    table=jobRowsHtml('invoices',rows);
+  } else if(which==='outstanding'){
+    const rows=[...d.unpaid].sort(byDate), by={};
+    rows.forEach(r=>{ const k=monthKey(r.date)||'—'; (by[k]=by[k]||{n:0,s:0}); by[k].n++; by[k].s+=itemsTotal(r.items); });
+    title='Outstanding — unpaid invoices';
+    lines=sumLines([['Unpaid invoices',rows.length],['Total outstanding',fmt(total(rows))],...Object.keys(by).sort().reverse().map(k=>[monthName(k)+' ('+by[k].n+')',fmt(by[k].s)])]);
+    table=jobRowsHtml('invoices',rows);
+  } else if(which==='expenses'){
+    const rows=[...d.exps].sort(byDate), by={};
+    rows.forEach(e=>{ by[e.category]=(by[e.category]||0)+Number(e.amount||0); });
+    title='Expenses — '+pl;
+    lines=sumLines([['Expenses',rows.length],['Total spent',fmt(d.expTotal)],...Object.entries(by).sort((a,b)=>b[1]-a[1]).map(([c,v])=>[escapeHtml(c),fmt(v)])]);
+    table=rows.length?`<table><thead><tr><th>Date</th><th>Category</th><th>Note</th><th>Amount</th></tr></thead><tbody>${rows.map(e=>`<tr class="clickable" onclick="openExpForm('${e.id}')"><td>${niceDate(e.date)}</td><td>${escapeHtml(e.category)}</td><td>${escapeHtml(e.note||'')}</td><td class="mono">${fmt(e.amount)}</td></tr>`).join('')}</tbody></table>`:'<div class="empty">Nothing to show.</div>';
+  } else {
+    const rows=[...d.books].sort(byDate), open=rows.filter(r=>!r.paid);
+    title='Bookings — '+pl;
+    lines=sumLines([['Bookings',rows.length],['Open (unpaid)',open.length],['Paid',rows.length-open.length],['Total value',fmt(total(rows))]]);
+    table=jobRowsHtml('bookings',rows);
+  }
+  document.getElementById('modalroot').innerHTML=`<div class="modal-bg"><div class="modal"><button class="closeX" onclick="closeModal()">✕</button><h2>${title}</h2>${lines}<div class="tablewrap">${table}</div></div></div>`;
 }
 
 /* ---------- bookings / invoices (shared) ---------- */
@@ -583,7 +647,7 @@ function drawJobTable(kind, q){
     <td>${r.date||''}</td>
     <td>${escapeHtml((r.items||[]).map(i=>i.model).filter(Boolean).join(', ')||'—')}</td>
     <td class="mono">${fmt(itemsTotal(r.items))}</td>
-    <td><span class="badge ${r.paid?'paid':'unpaid'}" onclick="event.stopPropagation(); togglePaid('${kind}','${r.id}')">${r.paid?'Paid':'Unpaid'}</span></td>
+    <td>${(kind==='invoices'&&!r.paid)?`<button class="btn small ghost" onclick="event.stopPropagation(); togglePaid('${kind}','${r.id}')">Mark paid</button>`:`<span class="badge ${r.paid?'paid':'unpaid'}" onclick="event.stopPropagation(); togglePaid('${kind}','${r.id}')">${r.paid?'Paid':'Unpaid'}</span>`}</td>
     <td>
       <button class="rowbtn" title="Share" onclick="event.stopPropagation(); shareJob('${kind}','${r.id}')">📤</button>
       <button class="rowbtn" title="Print / Save as PDF" onclick="event.stopPropagation(); printJob('${kind}','${r.id}')">🖨️</button>
@@ -780,7 +844,7 @@ function printJob(kind,id){
     <table class="pr-table"><thead><tr><th>Model</th><th>Serial no.</th><th>Issue / error</th><th>Price</th><th>Qty</th><th>Total</th></tr></thead>
     <tbody>${(rec.items||[]).map(i=>`<tr><td>${escapeHtml(i.model)}</td><td>${escapeHtml(i.serial)}</td><td>${escapeHtml(i.error)}</td><td>${fmt(i.price)}</td><td>${i.qty}</td><td>${fmt((i.price||0)*(i.qty||1))}</td></tr>`).join('')}</tbody></table>
     ${(rec.items||[]).some(i=>(i.photos||[]).length)?`<h3>Device photos</h3><div class="pr-photos">${(rec.items||[]).flatMap((i,idx)=>(i.photos||[]).map(p=>`<figure><img src="${p}"><figcaption>${escapeHtml(i.model||('Device '+(idx+1)))}</figcaption></figure>`)).join('')}</div>`:''}
-    <div class="pr-total">Total: ${fmt(itemsTotal(rec.items))} — ${rec.paid?'PAID':'UNPAID'}</div>
+    <div class="pr-total">Total: ${fmt(itemsTotal(rec.items))}${rec.paid?' — PAID':(kind==='invoices'?'':' — UNPAID')}</div>
     ${rec.notes?`<div style="margin-top:8px"><b>Notes:</b> ${escapeHtml(rec.notes)}</div>`:''}
     <div class="pr-terms">
       <b>Banking details:</b> ${escapeHtml(s.bankName)} · ${escapeHtml(s.accType)} · Acc ${escapeHtml(s.accNo)} · Branch ${escapeHtml(s.branchCode)}<br><br>
@@ -800,7 +864,7 @@ function printWithFilename(fname){
 }
 function jobSummary(rec, heading){
   const devices=(rec.items||[]).map(i=>[i.model,i.serial].filter(Boolean).join(' ')).filter(Boolean).join('; ');
-  return state.settings.name+' '+heading+' #'+rec.no+' | '+rec.customerName+(devices?' | '+devices:'')+' | Total '+fmt(itemsTotal(rec.items))+' | '+(rec.paid?'PAID':'UNPAID');
+  return state.settings.name+' '+heading+' #'+rec.no+' | '+rec.customerName+(devices?' | '+devices:'')+' | Total '+fmt(itemsTotal(rec.items))+(rec.paid?' | PAID':(heading==='Invoice'?'':' | UNPAID'));
 }
 function shareJob(kind,id){
   const rec=state[kind].find(x=>x.id===id); if(!rec) return;
@@ -1054,12 +1118,12 @@ function renderReports(main){
   <header class="top"><div><h1>Reports</h1><div style="color:var(--ink-dim);font-size:13px">Auto-calculated from your bookings, invoices and expenses.</div></div></header>
   <div class="card"><h3>Monthly income vs. expenses</h3><div class="tablewrap">
   ${monthKeys.length?`<table><thead><tr><th>Month</th><th>Income</th><th>Expenses</th><th>Net</th></tr></thead><tbody>
-  ${monthKeys.map(mk=>{ const inc=months[mk]||0; const exp=months[mk+'_exp']||0; return `<tr><td>${mk}</td><td class="mono">${fmt(inc)}</td><td class="mono">${fmt(exp)}</td><td class="mono" style="color:${inc-exp>=0?'var(--good)':'var(--bad)'}">${fmt(inc-exp)}</td></tr>`; }).join('')}
+  ${monthKeys.map(mk=>{ const inc=months[mk]||0; const exp=months[mk+'_exp']||0; return `<tr><td>${monthName(mk)}</td><td class="mono">${fmt(inc)}</td><td class="mono">${fmt(exp)}</td><td class="mono" style="color:${inc-exp>=0?'var(--good)':'var(--bad)'}">${fmt(inc-exp)}</td></tr>`; }).join('')}
   </tbody></table>`:'<div class="empty">Add invoices and expenses to see monthly reports.</div>'}
   </div></div>
   <div class="card"><h3>Weekly sales (from invoices)</h3><div class="tablewrap">
   ${Object.keys(weeks).length? `<table><thead><tr><th>Week starting</th><th>Invoices</th><th>Total</th></tr></thead><tbody>
-  ${Object.entries(weeks).sort((a,b)=>a[0].localeCompare(b[0])).map(([wk,v])=>`<tr><td>${wk}</td><td>${v.count}</td><td class="mono">${fmt(v.income)}</td></tr>`).join('')}
+  ${Object.entries(weeks).sort((a,b)=>a[0].localeCompare(b[0])).map(([wk,v])=>`<tr><td>${niceDate(wk)}</td><td>${v.count}</td><td class="mono">${fmt(v.income)}</td></tr>`).join('')}
   </tbody></table>` : '<div class="empty">No invoices yet.</div>'}
   </div></div>`;
 }
@@ -1149,12 +1213,36 @@ function renderSettings(main){
 }
 
 function labelTables(){
-  document.querySelectorAll('#main table').forEach(tb=>{
+  document.querySelectorAll('#main table,#modalroot table').forEach(tb=>{
     const heads=[...tb.querySelectorAll('thead th')].map(h=>h.textContent.trim());
     tb.querySelectorAll('tbody tr').forEach(tr=>{ [...tr.children].forEach((td,i)=>{ if(td.dataset.label===undefined) td.dataset.label=heads[i]||''; }); });
   });
 }
 new MutationObserver(labelTables).observe(document.getElementById('main'),{childList:true,subtree:true});
+new MutationObserver(labelTables).observe(document.getElementById('modalroot'),{childList:true,subtree:true});
+/* ---------- auto logout after 3 minutes without use ---------- */
+const IDLE_MS=3*60*1000, LAST_KEY='kieltec_last_active';
+let lastTouch=Date.now(), lastWrite=0, idling=false;
+function touch(){
+  if(!sess) return;
+  const n=Date.now(); lastTouch=n;
+  if(n-lastWrite>5000){ lastWrite=n; try{ localStorage.setItem(LAST_KEY,String(n)); }catch(e){} }
+}
+async function idleLogout(){
+  if(idling||!sess) return; idling=true;
+  showLogin('You were logged out after 3 minutes of inactivity.');
+  document.getElementById('modalroot').innerHTML=''; closeLightbox();
+  try{ await Promise.race([push(), new Promise(r=>setTimeout(r,4000))]); }catch(e){}
+  sess=null; try{ localStorage.removeItem(SESS); localStorage.removeItem(LAST_KEY); }catch(e){}
+  idling=false;
+}
+['click','touchstart','keydown','scroll','mousemove','input'].forEach(ev=>window.addEventListener(ev,touch,{passive:true,capture:true}));
+setInterval(()=>{ if(sess&&Date.now()-lastTouch>=IDLE_MS) idleLogout(); },5000);
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden||!sess) return;
+  const last=Number(localStorage.getItem(LAST_KEY))||lastTouch;
+  if(Date.now()-last>=IDLE_MS) idleLogout();
+});
 if('serviceWorker' in navigator && /^https:|^http:\/\/localhost/.test(location.href)){
   window.addEventListener('load',()=>{ navigator.serviceWorker.register('sw.js').catch(()=>{}); });
 }
@@ -1162,6 +1250,9 @@ render();
 (async function boot(){
   if(!/^https?:/.test(SB_URL)||SB_KEY.startsWith('PASTE')){ showLogin('Not connected yet: the database address and key still need to be added to this file.'); return; }
   if(!sess){ showLogin(); return; }
+  const lastSeen=Number(localStorage.getItem(LAST_KEY));
+  if(lastSeen && Date.now()-lastSeen>=IDLE_MS){ sess=null; try{ localStorage.removeItem(SESS); localStorage.removeItem(LAST_KEY); }catch(e){} showLogin('You were logged out after 3 minutes of inactivity.'); return; }
+  lastTouch=Date.now();
   await startSync();
 })();
 </script>
