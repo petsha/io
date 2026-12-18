@@ -150,6 +150,9 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--accent);outline-
 .custcard .cl span{color:var(--ink-dim);flex:0 0 auto;}
 .custcard .cl b{font-weight:500;text-align:right;word-break:break-word;}
 .custcard .acts{margin-top:auto;}
+.custgrid.mini{grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px;}
+.custgrid.mini .custcard{padding:12px;cursor:pointer;}
+.chartbox svg text{font-family:var(--sans);}
 .acts{display:inline-flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end;}
 .acts .btn.small{padding:8px 14px;font-size:18px;line-height:1;}
 .btn.delbtn{background:none;border:1px solid var(--bad);color:var(--bad);margin-left:18px;}
@@ -583,10 +586,8 @@ function renderDashboard(main){
     <button class="stat" data-s="expenses"><div class="num">${fmt(d.expTotal)}</div><div class="lbl">Expenses — ${pl}</div><div class="more">${d.exps.length} expense${d.exps.length===1?'':'s'} · tap for summary ›</div></button>
     <button class="stat" data-s="bookings"><div class="num">${d.books.length}</div><div class="lbl">Bookings — ${pl}</div><div class="more">${d.books.filter(b=>!b.paid).length} open · tap for summary ›</div></button>
   </div>
-  <div class="card">
-    <h3>Activity — ${pl}</h3>
-    <div class="tablewrap">${recentTable()}</div>
-  </div>`;
+  <h3 style="margin:20px 0 10px">Activity — ${pl}</h3>
+  ${recentTable()}`;
   main.querySelectorAll('button.stat').forEach(b=>b.onclick=()=>openDashSummary(b.dataset.s));
   document.getElementById('dashMode').onchange=(e)=>{ dashMode=e.target.value; render(); };
   document.getElementById('dashPick').onchange=(e)=>{ if(!e.target.value) return; if(dashMode==='day') dashDay=e.target.value; else dashMonth=e.target.value; render(); };
@@ -595,20 +596,21 @@ function renderDashboard(main){
 function recentTable(){
   const rows=[...state.bookings.map(b=>({...b,kind:'Booking'})), ...state.invoices.map(i=>({...i,kind:'Invoice'}))]
     .filter(r=>inPeriod(r.date)).sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(b.no-a.no));
-  if(!rows.length) return '<div class="empty">No bookings or invoices in '+periodLabel()+'.</div>';
-  return `<table><thead><tr><th>Type</th><th>No.</th><th>Customer</th><th>Date</th><th>Amount</th><th>Status</th></tr></thead><tbody>
-  ${rows.map(r=>`<tr class="clickable" onclick="openJobForm('${r.kind==='Booking'?'bookings':'invoices'}','${r.id}')"><td>${r.kind}</td><td class="mono">#${r.no}</td><td>${escapeHtml(r.customerName)}</td><td>${niceDate(r.date)}</td><td class="mono">${fmt(itemsTotal(r.items))}</td>
-  <td><span class="badge ${r.paid?'paid':'unpaid'}">${r.paid?'Paid':'Unpaid'}</span></td></tr>`).join('')}
-  </tbody></table>`;
+  if(!rows.length) return '<div class="card"><div class="empty">No bookings or invoices in '+periodLabel()+'.</div></div>';
+  return '<div class="custgrid">'+rows.map(r=>`<div class="custcard" onclick="openJobForm('${r.kind==='Booking'?'bookings':'invoices'}','${r.id}')">
+    <div class="ch"><div><div class="cn">${escapeHtml(r.customerName)}</div><div class="mono" style="color:var(--ink-dim);font-size:12px;margin-top:2px">${r.kind} #${r.no} · ${niceDate(r.date)}</div></div><span class="badge ${r.paid?'paid':'unpaid'}">${r.paid?'Paid':'Unpaid'}</span></div>
+    <div class="cl"><span>Amount</span><b class="mono" style="font-size:15px">${fmt(itemsTotal(r.items))}</b></div>
+  </div>`).join('')+'</div>';
 }
 function sumLines(arr){
   return '<div style="margin-bottom:12px">'+arr.map(([a,b])=>`<div style="display:flex;justify-content:space-between;gap:12px;padding:5px 0;border-bottom:1px solid var(--line)"><span>${a}</span><b class="mono">${b}</b></div>`).join('')+'</div>';
 }
 function jobRowsHtml(kind,rows){
   if(!rows.length) return '<div class="empty">Nothing to show.</div>';
-  return `<table><thead><tr><th>No.</th><th>Customer</th><th>Date</th><th>Items</th><th>Total</th><th>Status</th></tr></thead><tbody>
-  ${rows.map(r=>`<tr class="clickable" onclick="openJobForm('${kind}','${r.id}')"><td class="mono">#${r.no}</td><td>${escapeHtml(r.customerName)}</td><td>${niceDate(r.date)}</td><td>${escapeHtml((r.items||[]).map(i=>i.model).filter(Boolean).join(', ')||'—')}</td><td class="mono">${fmt(itemsTotal(r.items))}</td><td><span class="badge ${r.paid?'paid':'unpaid'}">${r.paid?'Paid':'Unpaid'}</span></td></tr>`).join('')}
-  </tbody></table>`;
+  return '<div class="custgrid mini">'+rows.map(r=>`<div class="custcard" onclick="openJobForm('${kind}','${r.id}')">
+    <div class="ch"><div><div class="cn" style="font-size:14px">${escapeHtml(r.customerName)}</div><div class="mono" style="color:var(--ink-dim);font-size:12px;margin-top:2px">#${r.no} · ${niceDate(r.date)}</div></div><span class="badge ${r.paid?'paid':'unpaid'}">${r.paid?'Paid':'Unpaid'}</span></div>
+    <div class="cl"><span>${escapeHtml((r.items||[]).map(i=>i.model).filter(Boolean).join(', ')||'—')}</span><b class="mono">${fmt(itemsTotal(r.items))}</b></div>
+  </div>`).join('')+'</div>';
 }
 function openDashSummary(which){
   const pl=periodLabel(), d=dashData(), byDate=(a,b)=>(b.date||'').localeCompare(a.date||'')||((b.no||0)-(a.no||0));
@@ -630,7 +632,10 @@ function openDashSummary(which){
     rows.forEach(e=>{ by[e.category]=(by[e.category]||0)+Number(e.amount||0); });
     title='Expenses — '+pl;
     lines=sumLines([['Expenses',rows.length],['Total spent',fmt(d.expTotal)],...Object.entries(by).sort((a,b)=>b[1]-a[1]).map(([c,v])=>[escapeHtml(c),fmt(v)])]);
-    table=rows.length?`<table><thead><tr><th>Date</th><th>Category</th><th>Note</th><th>Amount</th></tr></thead><tbody>${rows.map(e=>`<tr class="clickable" onclick="openExpForm('${e.id}')"><td>${niceDate(e.date)}</td><td>${escapeHtml(e.category)}</td><td>${escapeHtml(e.note||'')}</td><td class="mono">${fmt(e.amount)}</td></tr>`).join('')}</tbody></table>`:'<div class="empty">Nothing to show.</div>';
+    table=rows.length?'<div class="custgrid mini">'+rows.map(e=>`<div class="custcard" onclick="openExpForm('${e.id}')">
+      <div class="ch"><div><div class="cn" style="font-size:14px">${escapeHtml(e.category)}${e.recurId?' 🔁':''}</div><div style="color:var(--ink-dim);font-size:12px;margin-top:2px">${niceDate(e.date)}</div></div><b class="mono">${fmt(e.amount)}</b></div>
+      ${e.note?`<div class="cl"><span>${escapeHtml(e.note)}</span></div>`:''}
+    </div>`).join('')+'</div>':'<div class="empty">Nothing to show.</div>';
   } else {
     const rows=[...d.books].sort(byDate), open=rows.filter(r=>!r.paid);
     title='Bookings — '+pl;
@@ -653,7 +658,7 @@ function renderJobs(kind){
   <header class="top"><div><h1>${title}</h1><div style="color:var(--ink-dim);font-size:13px">${kindBlurb(kind)}</div></div>
   <div class="toolbar"><button class="btn ghost searchtoggle" id="searchToggle" title="Search" aria-label="Search">${ICONS.search}</button><button class="btn ghost" id="importJobBtn">Import CSV</button><button class="btn" id="newJobBtn">New ${kindLabel(kind)}</button></div></header>
   <div class="searchbar"><input id="jobSearch" placeholder="Search by customer or item…"></div>
-  <div class="card"><div class="tablewrap" id="jobTable"></div></div>
+  <div id="jobTable"></div>
   <input type="file" id="jobCsvFile" accept=".csv" style="display:none">`;
   document.getElementById('newJobBtn').onclick=()=>openJobForm(kind,null);
   document.getElementById('importJobBtn').onclick=()=>document.getElementById('jobCsvFile').click();
@@ -667,22 +672,18 @@ function drawJobTable(kind, q){
   const rows = state[kind].filter(r => !q || r.customerName.toLowerCase().includes(q) || (r.items||[]).some(i=>(i.model||'').toLowerCase().includes(q)))
     .sort((a,b)=> b.no - a.no);
   const el=document.getElementById('jobTable');
-  if(!rows.length){ el.innerHTML='<div class="empty">Nothing here yet.</div>'; return; }
-  el.innerHTML = `<table><thead><tr><th>No.</th><th>Customer</th><th>Date</th><th>Items</th><th>Total</th><th>Status</th><th></th></tr></thead><tbody>
-  ${rows.map(r=>`<tr class="clickable" onclick="openJobForm('${kind}','${r.id}')">
-    <td class="mono">#${r.no}</td>
-    <td>${escapeHtml(r.customerName)}</td>
-    <td>${r.date||''}</td>
-    <td>${escapeHtml((r.items||[]).map(i=>i.model).filter(Boolean).join(', ')||'—')}</td>
-    <td class="mono">${fmt(itemsTotal(r.items))}</td>
-    <td>${(kind==='invoices'&&!r.paid)?`<button class="btn small ghost" onclick="event.stopPropagation(); togglePaid('${kind}','${r.id}')">Mark paid</button>`:`<span class="badge ${r.paid?'paid':'unpaid'}" onclick="event.stopPropagation(); togglePaid('${kind}','${r.id}')">${r.paid?'Paid':'Unpaid'}</span>`}</td>
-    <td><div class="acts">
-      <button class="btn small ghost" title="Download PDF" aria-label="Download PDF" onclick="event.stopPropagation(); downloadJob('${kind}','${r.id}')">⬇️</button>
-      <button class="btn small ghost" title="Print" aria-label="Print" onclick="event.stopPropagation(); printJob('${kind}','${r.id}')">🖨️</button>
-      <button class="btn small delbtn" title="Delete" aria-label="Delete" onclick="event.stopPropagation(); deleteJob('${kind}','${r.id}')">🗑️</button>
-    </div></td>
-  </tr>`).join('')}
-  </tbody></table>`;
+  if(!rows.length){ el.innerHTML='<div class="card"><div class="empty">Nothing here yet.</div></div>'; return; }
+  el.innerHTML='<div class="custgrid">'+rows.map(r=>{
+    const models=(r.items||[]).map(i=>i.model).filter(Boolean).join(', ')||'—';
+    const status=(kind==='invoices'&&!r.paid)
+      ? `<button class="btn small ghost" onclick="event.stopPropagation(); togglePaid('${kind}','${r.id}')">Mark paid</button>`
+      : `<span class="badge ${r.paid?'paid':'unpaid'}" style="cursor:pointer" onclick="event.stopPropagation(); togglePaid('${kind}','${r.id}')">${r.paid?'Paid':'Unpaid'}</span>`;
+    return `<div class="custcard" onclick="openJobForm('${kind}','${r.id}')">
+      <div class="ch"><div><div class="cn">${escapeHtml(r.customerName)}</div><div class="mono" style="color:var(--ink-dim);font-size:12px;margin-top:2px">#${r.no} · ${niceDate(r.date)}</div></div>${status}</div>
+      <div class="cl"><span>Items</span><b>${escapeHtml(models)}</b></div>
+      <div class="cl"><span>Total</span><b class="mono" style="font-size:15px">${fmt(itemsTotal(r.items))}</b></div>
+      <div class="acts" style="margin-top:12px"><button class="btn small ghost" title="Download PDF" aria-label="Download PDF" onclick="event.stopPropagation(); downloadJob('${kind}','${r.id}')">⬇️</button><button class="btn small ghost" title="Print" aria-label="Print" onclick="event.stopPropagation(); printJob('${kind}','${r.id}')">🖨️</button><button class="btn small delbtn" title="Delete" aria-label="Delete" onclick="event.stopPropagation(); deleteJob('${kind}','${r.id}')">🗑️</button></div>
+    </div>`; }).join('')+'</div>';
 }
 function togglePaid(kind,id){ const r=state[kind].find(x=>x.id===id); if(r){ r.paid=!r.paid; save(); drawJobTable(kind, document.getElementById('jobSearch')?.value||''); if(route==='dashboard') render(); } }
 function askConfirm(title,msg,onYes){
@@ -1314,8 +1315,10 @@ function renderExpenses(main){
   main.innerHTML=`
   <header class="top"><div><h1>Expenses</h1><div style="color:var(--ink-dim);font-size:13px">Track shop running costs.</div></div>
   <div class="toolbar"><button class="btn ghost" id="addRecBtn">🔁 Add recurring</button><button class="btn" id="addExpBtn">Add expense</button></div></header>
-  <div class="card"><h3>Recurring expenses</h3><div style="color:var(--ink-dim);font-size:13px;margin-bottom:8px">Added to your expenses automatically (rent, internet, salaries…).</div><div class="tablewrap" id="recTable"></div></div>
-  <div class="card"><div class="tablewrap" id="expTable"></div></div>`;
+  <h3 style="margin:6px 0 4px">Recurring expenses</h3><div style="color:var(--ink-dim);font-size:13px;margin-bottom:10px">Added to your expenses automatically (rent, internet, salaries…).</div>
+  <div id="recTable"></div>
+  <h3 style="margin:24px 0 10px">Expenses</h3>
+  <div id="expTable"></div>`;
   document.getElementById('addExpBtn').onclick=()=>openExpForm(null);
   document.getElementById('addRecBtn').onclick=()=>openRecForm(null);
   drawRecTable();
@@ -1324,12 +1327,14 @@ function renderExpenses(main){
 function drawExpTable(){
   const rows=[...state.expenses].sort((a,b)=>(b.date||'').localeCompare(a.date||''));
   const el=document.getElementById('expTable');
-  if(!rows.length){ el.innerHTML='<div class="empty">No expenses logged yet.</div>'; return; }
+  if(!rows.length){ el.innerHTML='<div class="card"><div class="empty">No expenses logged yet.</div></div>'; return; }
   const total=rows.reduce((s,e)=>s+Number(e.amount||0),0);
-  el.innerHTML=`<table><thead><tr><th>Date</th><th>Category</th><th>Note</th><th>Amount</th><th></th></tr></thead><tbody>
-  ${rows.map(e=>`<tr><td>${e.date||''}</td><td>${escapeHtml(e.category)}</td><td>${escapeHtml(e.note||'')}${e.recurId?' 🔁':''}</td><td class="mono">${fmt(e.amount)}</td>
-  <td><div class="acts"><button class="btn small ghost" title="Edit" aria-label="Edit" onclick="openExpForm('${e.id}')">✏️</button><button class="btn small delbtn" title="Delete" aria-label="Delete" onclick="deleteExp('${e.id}')">🗑️</button></div></td></tr>`).join('')}
-  </tbody></table><div class="total-line"><span>Total</span><b class="mono">${fmt(total)}</b></div>`;
+  el.innerHTML=`<div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:12px"><span style="color:var(--ink-dim)">${rows.length} expense${rows.length===1?'':'s'} · Total</span><b class="mono" style="font-size:18px">${fmt(total)}</b></div>
+  <div class="custgrid">`+rows.map(e=>`<div class="custcard" onclick="openExpForm('${e.id}')">
+    <div class="ch"><div><div class="cn">${escapeHtml(e.category)}${e.recurId?' 🔁':''}</div><div style="color:var(--ink-dim);font-size:12px;margin-top:2px">${niceDate(e.date)}</div></div><b class="mono" style="font-size:16px">${fmt(e.amount)}</b></div>
+    ${e.note?`<div class="cl"><span>Note</span><b>${escapeHtml(e.note)}</b></div>`:''}
+    <div class="acts" style="margin-top:12px"><button class="btn small ghost" title="Edit" aria-label="Edit" onclick="event.stopPropagation(); openExpForm('${e.id}')">✏️</button><button class="btn small delbtn" title="Delete" aria-label="Delete" onclick="event.stopPropagation(); deleteExp('${e.id}')">🗑️</button></div>
+  </div>`).join('')+'</div>';
 }
 /* ---------- recurring expenses (stored in the shared settings, expenses are generated automatically) ---------- */
 const REC_LABEL={weekly:'Every week',monthly:'Every month',yearly:'Every year'};
@@ -1370,11 +1375,14 @@ function runRecurring(){
 function drawRecTable(){
   const el=document.getElementById('recTable'); if(!el) return;
   const rows=recList();
-  if(!rows.length){ el.innerHTML='<div class="empty">No recurring expenses yet. Tap “Add recurring” for rent, internet, salaries…</div>'; return; }
-  el.innerHTML=`<table><thead><tr><th>Expense</th><th>Amount</th><th>Repeats</th><th>Started</th><th>Next due</th><th></th></tr></thead><tbody>
-  ${rows.map(r=>{ const nx=recNext(r); return `<tr class="clickable" onclick="openRecForm('${r.id}')"><td>${escapeHtml(r.category)}${r.note?' · '+escapeHtml(r.note):''}</td><td class="mono">${fmt(r.amount)}</td><td>${REC_LABEL[r.freq]||r.freq}</td><td>${niceDate(r.startDate)}</td><td>${nx?niceDate(nx):'Ended'}</td>
-  <td><div class="acts"><button class="btn small ghost" title="Edit" aria-label="Edit" onclick="event.stopPropagation(); openRecForm('${r.id}')">✏️</button><button class="btn small delbtn" title="Delete" aria-label="Delete" onclick="event.stopPropagation(); deleteRec('${r.id}')">🗑️</button></div></td></tr>`; }).join('')}
-  </tbody></table>`;
+  if(!rows.length){ el.innerHTML='<div class="card"><div class="empty">No recurring expenses yet. Tap “Add recurring” for rent, internet, salaries…</div></div>'; return; }
+  el.innerHTML='<div class="custgrid">'+rows.map(r=>{ const nx=recNext(r); return `<div class="custcard" onclick="openRecForm('${r.id}')">
+    <div class="ch"><div><div class="cn">${escapeHtml(r.category)}</div><div style="color:var(--ink-dim);font-size:12px;margin-top:2px">${REC_LABEL[r.freq]||r.freq}</div></div><b class="mono" style="font-size:16px">${fmt(r.amount)}</b></div>
+    ${r.note?`<div class="cl"><span>Note</span><b>${escapeHtml(r.note)}</b></div>`:''}
+    <div class="cl"><span>Started</span><b>${niceDate(r.startDate)}</b></div>
+    <div class="cl"><span>Next due</span><b>${nx?niceDate(nx):'Ended'}</b></div>
+    <div class="acts" style="margin-top:12px"><button class="btn small ghost" title="Edit" aria-label="Edit" onclick="event.stopPropagation(); openRecForm('${r.id}')">✏️</button><button class="btn small delbtn" title="Delete" aria-label="Delete" onclick="event.stopPropagation(); deleteRec('${r.id}')">🗑️</button></div>
+  </div>`; }).join('')+'</div>';
 }
 function deleteRec(id){
   const r=recList().find(x=>x.id===id); if(!r) return;
@@ -1442,18 +1450,20 @@ function renderDamage(main){
   main.innerHTML=`
   <header class="top"><div><h1>Damage reports</h1><div style="color:var(--ink-dim);font-size:13px">For devices that could not be repaired.</div></div>
   <button class="btn" id="addDmgBtn">New report</button></header>
-  <div class="card"><div class="tablewrap" id="dmgTable"></div></div>`;
+  <div id="dmgTable"></div>`;
   document.getElementById('addDmgBtn').onclick=()=>openDmgForm(null);
   drawDmgTable();
 }
 function drawDmgTable(){
   const rows=[...state.damages].sort((a,b)=>(b.date||'').localeCompare(a.date||''));
   const el=document.getElementById('dmgTable');
-  if(!rows.length){ el.innerHTML='<div class="empty">No damage reports yet.</div>'; return; }
-  el.innerHTML=`<table><thead><tr><th>Date</th><th>Customer</th><th>Device</th><th>Error</th><th></th></tr></thead><tbody>
-  ${rows.map(d=>`<tr><td>${d.date||''}</td><td>${escapeHtml(d.customerName)}</td><td>${escapeHtml(d.device)}</td><td>${escapeHtml(d.error)}</td>
-  <td><div class="acts"><button class="btn small ghost" title="Edit" aria-label="Edit" onclick="openDmgForm('${d.id}')">✏️</button><button class="btn small ghost" title="Print" aria-label="Print" onclick="printDmg('${d.id}')">🖨️</button><button class="btn small delbtn" title="Delete" aria-label="Delete" onclick="deleteDmg('${d.id}')">🗑️</button></div></td></tr>`).join('')}
-  </tbody></table>`;
+  if(!rows.length){ el.innerHTML='<div class="card"><div class="empty">No damage reports yet.</div></div>'; return; }
+  const line=(lbl,val)=>val?`<div class="cl"><span>${lbl}</span><b>${escapeHtml(val)}</b></div>`:'';
+  el.innerHTML='<div class="custgrid">'+rows.map(d=>`<div class="custcard" onclick="openDmgForm('${d.id}')">
+    <div class="ch"><div class="cn">${escapeHtml(d.customerName)}</div><span style="color:var(--ink-dim);font-size:12px;white-space:nowrap">${niceDate(d.date)}</span></div>
+    ${line('Device',d.device)}${line('Serial',d.serial)}${line('Contact',d.contact)}${line('Email',d.email)}${line('Error',d.error)}
+    <div class="acts" style="margin-top:12px"><button class="btn small ghost" title="Edit" aria-label="Edit" onclick="event.stopPropagation(); openDmgForm('${d.id}')">✏️</button><button class="btn small ghost" title="Print" aria-label="Print" onclick="event.stopPropagation(); printDmg('${d.id}')">🖨️</button><button class="btn small delbtn" title="Delete" aria-label="Delete" onclick="event.stopPropagation(); deleteDmg('${d.id}')">🗑️</button></div>
+  </div>`).join('')+'</div>';
 }
 function deleteDmg(id){
   const d=state.damages.find(x=>x.id===id); if(!d) return;
@@ -1506,17 +1516,64 @@ function printDmg(id){
 }
 
 /* ---------- reports ---------- */
+function fmtShort(v,money){
+  let s; const a=Math.abs(v);
+  if(a>=1e6) s=(v/1e6).toFixed(1).replace(/\.0$/,'')+'M';
+  else if(a>=1000) s=(v/1000).toFixed(a>=10000?0:1).replace(/\.0$/,'')+'k';
+  else s=String(Math.round(v));
+  return money?'R '+s:s;
+}
+function chartSvg(labels,series,money){
+  if(!labels.length||!series.some(s=>s.values.some(v=>v>0))) return '<div class="empty">Not enough data yet.</div>';
+  const W=640,H=270,ml=56,mr=12,mt=18,mb=36,iw=W-ml-mr,ih=H-mt-mb;
+  const max=Math.max(1,...series.flatMap(s=>s.values));
+  const pow=Math.pow(10,Math.floor(Math.log10(max)));
+  let step=pow; for(const m of [1,2,2.5,5,10]){ step=m*pow; if(max/step<=5) break; }
+  const top=Math.ceil(max/step)*step, Y=v=>mt+ih-(v/top)*ih, n=labels.length, gw=iw/n;
+  const bw=Math.min(34,(gw*0.72)/series.length), showVals=n*series.length<=14;
+  let g='';
+  for(let v=0;v<=top+0.0001;v+=step){
+    g+=`<line x1="${ml}" x2="${W-mr}" y1="${Y(v)}" y2="${Y(v)}" style="stroke:var(--line)" stroke-width="1"/><text x="${ml-8}" y="${Y(v)+4}" text-anchor="end" font-size="11" style="fill:var(--ink-dim)">${fmtShort(v,money)}</text>`;
+  }
+  labels.forEach((lb,i)=>{
+    const gx=ml+i*gw+(gw-bw*series.length)/2;
+    series.forEach((s,k)=>{
+      const v=s.values[i]||0, h=(v/top)*ih, x=gx+k*bw;
+      g+=`<rect x="${x.toFixed(1)}" y="${Y(v).toFixed(1)}" width="${(bw-2).toFixed(1)}" height="${Math.max(0,h).toFixed(1)}" rx="3" style="fill:${s.color}"><title>${escapeHtml(lb)} — ${escapeHtml(s.name)}: ${money?fmt(v):v}</title></rect>`;
+      if(showVals&&v>0) g+=`<text x="${(x+(bw-2)/2).toFixed(1)}" y="${(Y(v)-5).toFixed(1)}" text-anchor="middle" font-size="10" style="fill:var(--ink-dim)">${fmtShort(v,false)}</text>`;
+    });
+    g+=`<text x="${(ml+i*gw+gw/2).toFixed(1)}" y="${H-12}" text-anchor="middle" font-size="11" style="fill:var(--ink-dim)">${escapeHtml(lb)}</text>`;
+  });
+  const legend=series.length>1?'<div style="display:flex;gap:14px;flex-wrap:wrap;margin-bottom:6px;font-size:12px;color:var(--ink-dim)">'+series.map(s=>`<span><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${s.color};margin-right:6px"></i>${escapeHtml(s.name)}</span>`).join('')+'</div>':'';
+  return legend+`<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block" role="img">${g}</svg>`;
+}
+function shortMonth(mk){ const p=String(mk).split('-'); return (MONTHS_S[(+p[1])-1]||p[1])+" '"+String(p[0]).slice(2); }
+function shortDay(d){ const p=String(d).split('-'); return (+p[2])+' '+(MONTHS_S[(+p[1])-1]||p[1]); }
 function renderReports(main){
   const weeks={};
   state.invoices.forEach(i=>{ const wk=weekLabel(i.date); if(!wk) return; weeks[wk]=weeks[wk]||{income:0,count:0}; weeks[wk].income+=itemsTotal(i.items); weeks[wk].count++; });
   const months={};
   state.invoices.forEach(i=>{ const mk=monthKey(i.date); if(!mk) return; months[mk]=months[mk]||0; months[mk]+=itemsTotal(i.items); });
   state.expenses.forEach(e=>{ const mk=monthKey(e.date); if(!mk) return; months[mk+'_exp']=(months[mk+'_exp']||0)+Number(e.amount||0); });
+  const devM={};
+  state.bookings.forEach(b=>{ const mk=monthKey(b.date); if(!mk) return; devM[mk]=(devM[mk]||0)+(b.items||[]).reduce((a,i)=>a+(Number(i.qty)||1),0); });
 
   const monthKeys=[...new Set(state.invoices.map(i=>monthKey(i.date)).concat(state.expenses.map(e=>monthKey(e.date))))].filter(Boolean).sort();
+  const last12=monthKeys.slice(-12);
+  const wkKeys=Object.keys(weeks).sort().slice(-12);
+  const devKeys=Object.keys(devM).sort().slice(-12);
 
   main.innerHTML=`
   <header class="top"><div><h1>Reports</h1><div style="color:var(--ink-dim);font-size:13px">Auto-calculated from your bookings, invoices and expenses.</div></div></header>
+  <div class="card chartbox"><h3>Income vs. expenses by month</h3>
+    ${chartSvg(last12.map(shortMonth),[{name:'Income',color:'var(--accent)',values:last12.map(k=>months[k]||0)},{name:'Expenses',color:'var(--bad)',values:last12.map(k=>months[k+'_exp']||0)}],true)}
+  </div>
+  <div class="card chartbox"><h3>Weekly sales</h3>
+    ${chartSvg(wkKeys.map(shortDay),[{name:'Sales',color:'var(--accent)',values:wkKeys.map(k=>weeks[k].income)}],true)}
+  </div>
+  <div class="card chartbox"><h3>Devices booked in by month</h3>
+    ${chartSvg(devKeys.map(shortMonth),[{name:'Devices',color:'var(--good)',values:devKeys.map(k=>devM[k])}],false)}
+  </div>
   <div class="card"><h3>Monthly income vs. expenses</h3><div class="tablewrap">
   ${monthKeys.length?`<table><thead><tr><th>Month</th><th>Income</th><th>Expenses</th><th>Net</th></tr></thead><tbody>
   ${monthKeys.map(mk=>{ const inc=months[mk]||0; const exp=months[mk+'_exp']||0; return `<tr><td>${monthName(mk)}</td><td class="mono">${fmt(inc)}</td><td class="mono">${fmt(exp)}</td><td class="mono" style="color:${inc-exp>=0?'var(--good)':'var(--bad)'}">${fmt(inc-exp)}</td></tr>`; }).join('')}
