@@ -141,6 +141,15 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--accent);outline-
 .btn.ghost{background:none;border:1px solid var(--line);color:var(--ink);font-weight:500;}
 .btn.small{padding:6px 10px;font-size:13px;}
 .btn.danger{background:var(--bad);color:#fff;}
+.custgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:14px;}
+.custcard{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:16px;cursor:pointer;display:flex;flex-direction:column;gap:6px;}
+.custcard:hover{border-color:var(--accent);}
+.custcard .ch{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:4px;}
+.custcard .cn{font-size:16px;font-weight:600;word-break:break-word;}
+.custcard .cl{display:flex;justify-content:space-between;gap:12px;font-size:13px;}
+.custcard .cl span{color:var(--ink-dim);flex:0 0 auto;}
+.custcard .cl b{font-weight:500;text-align:right;word-break:break-word;}
+.custcard .acts{margin-top:auto;}
 .acts{display:inline-flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end;}
 .acts .btn.small{padding:8px 14px;font-size:18px;line-height:1;}
 .btn.delbtn{background:none;border:1px solid var(--bad);color:var(--bad);margin-left:18px;}
@@ -531,6 +540,7 @@ function liveTitleCase(el){
 
 /* ---------- render router ---------- */
 function render(){
+  runRecurring();
   renderNav();
   const main=document.getElementById('main');
   main.innerHTML='';
@@ -667,7 +677,7 @@ function drawJobTable(kind, q){
     <td class="mono">${fmt(itemsTotal(r.items))}</td>
     <td>${(kind==='invoices'&&!r.paid)?`<button class="btn small ghost" onclick="event.stopPropagation(); togglePaid('${kind}','${r.id}')">Mark paid</button>`:`<span class="badge ${r.paid?'paid':'unpaid'}" onclick="event.stopPropagation(); togglePaid('${kind}','${r.id}')">${r.paid?'Paid':'Unpaid'}</span>`}</td>
     <td><div class="acts">
-      <button class="btn small ghost" title="Share" aria-label="Share" onclick="event.stopPropagation(); shareJob('${kind}','${r.id}')">📤</button>
+      <button class="btn small ghost" title="Download PDF" aria-label="Download PDF" onclick="event.stopPropagation(); downloadJob('${kind}','${r.id}')">⬇️</button>
       <button class="btn small ghost" title="Print" aria-label="Print" onclick="event.stopPropagation(); printJob('${kind}','${r.id}')">🖨️</button>
       <button class="btn small delbtn" title="Delete" aria-label="Delete" onclick="event.stopPropagation(); deleteJob('${kind}','${r.id}')">🗑️</button>
     </div></td>
@@ -947,13 +957,223 @@ function importJobsCSV(kind,e){
   e.target.value='';
 }
 
+/* ---------- PDF download (built inside the app, works offline) ---------- */
+const PDF_WR=[278,278,355,556,556,889,667,191,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,278,278,584,584,584,556,1015,667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,333,556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500,334,260,334,584];
+const PDF_WB=[278,333,474,556,556,889,722,238,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,333,333,584,584,584,611,975,722,722,722,722,667,611,778,722,278,556,722,611,833,722,778,667,778,722,667,611,722,667,944,667,667,611,333,278,333,584,556,333,556,611,556,611,556,333,611,611,278,278,556,278,889,611,611,611,611,389,556,333,611,556,778,556,556,500,389,280,389,584];
+const PDF_CP={0x20AC:0x80,0x2026:0x85,0x2018:0x91,0x2019:0x92,0x201C:0x93,0x201D:0x94,0x2022:0x95,0x2013:0x96,0x2014:0x97,0x2122:0x99};
+function pdfClean(s){
+  let o='';
+  for(const ch of String(s==null?'':s)){
+    let c=ch.codePointAt(0);
+    if(c===0xA0||c===0x202F||c===9||c===10||c===13) o+=' ';
+    else if(c<32) continue;
+    else if(c<=255||PDF_CP[c]) o+=String.fromCharCode(PDF_CP[c]?c:c);
+    else o+='?';
+  }
+  return o;
+}
+function pdfCharW(ch,bold){
+  let c=ch.charCodeAt(0);
+  const sp={0x2014:1000,0x2013:556,0x2022:350,0x2018:222,0x2019:222,0x201C:333,0x201D:333,0x2026:1000,0xB7:278};
+  if(sp[c]) return sp[c];
+  if(c<32||c>126){ const b=ch.normalize('NFD').charCodeAt(0); if(b>=32&&b<=126) c=b; else return 556; }
+  return (bold?PDF_WB:PDF_WR)[c-32];
+}
+function pdfTextW(s,size,bold){ let w=0; for(const ch of s) w+=pdfCharW(ch,bold); return w*size/1000; }
+function pdfStr(s){
+  let o='(';
+  for(const ch of s){
+    let c=ch.charCodeAt(0); if(PDF_CP[c]) c=PDF_CP[c]; else if(c>255) c=63;
+    if(c===40||c===41||c===92) o+='\\'+String.fromCharCode(c);
+    else if(c>126||c<32) o+='\\'+c.toString(8).padStart(3,'0');
+    else o+=String.fromCharCode(c);
+  }
+  return o+')';
+}
+function pdfWrap(text,size,bold,maxW){
+  const out=[];
+  String(text==null?'':text).split(/\r?\n/).forEach(par=>{
+    const words=pdfClean(par).split(' ').filter(Boolean);
+    if(!words.length){ out.push(''); return; }
+    let line='';
+    words.forEach(wd=>{
+      while(pdfTextW(wd,size,bold)>maxW){
+        let k=1; while(k<wd.length && pdfTextW(wd.slice(0,k+1),size,bold)<=maxW) k++;
+        if(line){ out.push(line); line=''; }
+        out.push(wd.slice(0,k)); wd=wd.slice(k);
+      }
+      const cand=line?line+' '+wd:wd;
+      if(pdfTextW(cand,size,bold)<=maxW) line=cand; else { out.push(line); line=wd; }
+    });
+    if(line) out.push(line);
+  });
+  return out;
+}
+function pdfBytes(s){ const b=new Uint8Array(s.length); for(let i=0;i<s.length;i++) b[i]=s.charCodeAt(i)&255; return b; }
+class PdfDoc{
+  constructor(){ this.W=595.28; this.H=841.89; this.pages=[]; this.imgs=[]; this.cur=null; this.wm=null; }
+  addImage(j){ this.imgs.push(j); return this.imgs.length-1; }
+  newPage(){
+    this.cur={ops:[],imgs:new Set()}; this.pages.push(this.cur);
+    if(this.wm!=null){ const j=this.imgs[this.wm], w=300, h=w*j.h/j.w; this.image(this.wm,(this.W-w)/2,(this.H-h)/2,w,h); }
+  }
+  n(v){ return (Math.round(v*100)/100).toString(); }
+  text(x,y,s,size,bold,align,gray){
+    s=pdfClean(s); if(!s) return;
+    const w=pdfTextW(s,size,bold);
+    if(align==='r') x-=w; else if(align==='c') x-=w/2;
+    this.cur.ops.push(`${gray||0} g BT /F${bold?2:1} ${size} Tf ${this.n(x)} ${this.n(this.H-y)} Td ${pdfStr(s)} Tj ET`);
+  }
+  line(x1,y1,x2,y2,wd){ this.cur.ops.push(`0 G ${wd||0.5} w ${this.n(x1)} ${this.n(this.H-y1)} m ${this.n(x2)} ${this.n(this.H-y2)} l S`); }
+  rect(x,y,w,h,wd){ this.cur.ops.push(`0.45 G ${wd||0.5} w ${this.n(x)} ${this.n(this.H-y-h)} ${this.n(w)} ${this.n(h)} re S`); }
+  image(i,x,y,w,h){ this.cur.imgs.add(i); this.cur.ops.push(`q ${this.n(w)} 0 0 ${this.n(h)} ${this.n(x)} ${this.n(this.H-y-h)} cm /Im${i} Do Q`); }
+  build(){
+    const parts=[], offs=[]; let off=0;
+    const push=(b)=>{ if(typeof b==='string') b=pdfBytes(b); parts.push(b); off+=b.length; };
+    const obj=(id,body)=>{ offs[id]=off; push(id+' 0 obj\n'); push(body); push('\nendobj\n'); };
+    push(new Uint8Array([0x25,0x50,0x44,0x46,0x2D,0x31,0x2E,0x34,0x0A,0x25,0xE2,0xE3,0xCF,0xD3,0x0A]));
+    const nI=this.imgs.length, firstPage=5+nI;
+    obj(1,'<< /Type /Catalog /Pages 2 0 R >>');
+    obj(2,'<< /Type /Pages /Kids ['+this.pages.map((p,k)=>(firstPage+2*k)+' 0 R').join(' ')+'] /Count '+this.pages.length+' >>');
+    obj(3,'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
+    obj(4,'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
+    this.imgs.forEach((j,i)=>{
+      offs[5+i]=off; push((5+i)+' 0 obj\n<< /Type /XObject /Subtype /Image /Width '+j.w+' /Height '+j.h+' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+j.bytes.length+' >>\nstream\n');
+      push(j.bytes); push('\nendstream\nendobj\n');
+    });
+    this.pages.forEach((p,k)=>{
+      const pid=firstPage+2*k, cid=pid+1, content=p.ops.join('\n');
+      const xo=[...p.imgs].map(i=>'/Im'+i+' '+(5+i)+' 0 R').join(' ');
+      obj(pid,'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '+this.n(this.W)+' '+this.n(this.H)+'] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> /XObject << '+xo+' >> >> /Contents '+cid+' 0 R >>');
+      obj(cid,'<< /Length '+content.length+' >>\nstream\n'+content+'\nendstream');
+    });
+    const total=firstPage+2*this.pages.length, xref=off;
+    let x='xref\n0 '+total+'\n0000000000 65535 f \n';
+    for(let i=1;i<total;i++) x+=String(offs[i]).padStart(10,'0')+' 00000 n \n';
+    push(x+'trailer\n<< /Size '+total+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF');
+    return new Blob(parts,{type:'application/pdf'});
+  }
+}
+function imgToJpeg(src,maxDim,alpha){
+  return new Promise(res=>{
+    const im=new Image(); im.crossOrigin='anonymous';
+    im.onload=()=>{
+      try{
+        const sc=Math.min(1,maxDim/Math.max(im.width,im.height));
+        const w=Math.max(1,Math.round(im.width*sc)), h=Math.max(1,Math.round(im.height*sc));
+        const c=document.createElement('canvas'); c.width=w; c.height=h;
+        const g=c.getContext('2d'); g.fillStyle='#fff'; g.fillRect(0,0,w,h);
+        if(alpha) g.globalAlpha=alpha;
+        g.drawImage(im,0,0,w,h);
+        const bin=atob(c.toDataURL('image/jpeg',0.85).split(',')[1]), bytes=new Uint8Array(bin.length);
+        for(let i=0;i<bin.length;i++) bytes[i]=bin.charCodeAt(i);
+        res({bytes,w,h});
+      }catch(e){ res(null); }
+    };
+    im.onerror=()=>res(null);
+    im.src=src;
+  });
+}
+async function buildJobPdf(kind,rec){
+  const s=state.settings, doc=new PdfDoc(), heading=kindHeading(kind);
+  const L=40, R=doc.W-40, CW=R-L, BOTTOM=doc.H-50;
+  const logo=await imgToJpeg(LOGO_URI,700), mark=await imgToJpeg(MARK_URI,420,0.07);
+  if(mark) doc.wm=doc.addImage(mark);
+  const logoIdx=logo?doc.addImage(logo):null;
+  doc.newPage();
+  let y=40;
+  const ensure=(h)=>{ if(y+h>BOTTOM){ doc.newPage(); y=45; return true; } return false; };
+  // header
+  let ly=y;
+  if(logo){ const lw=150, lh=lw*logo.h/logo.w; doc.image(logoIdx,L,y,lw,lh); ly=y+lh+8; }
+  else { doc.text(L,y+14,s.name,16,true); ly=y+26; }
+  [s.reg,...(s.addr||[]),[s.phone,s.website,s.email].filter(Boolean).join(' · ')].filter(Boolean).forEach(t=>{
+    pdfWrap(t,9,false,CW-190).forEach(l=>{ doc.text(L,ly+8,l,9,false); ly+=11.5; });
+  });
+  doc.text(R,y+16,heading,18,true,'r');
+  let ry=y+34;
+  doc.text(R,ry,'No. '+rec.no,9.5,false,'r'); ry+=12;
+  doc.text(R,ry,'Date: '+(rec.date||''),9.5,false,'r'); ry+=12;
+  if(rec.dueDate) doc.text(R,ry,'Due: '+rec.dueDate,9.5,false,'r');
+  y=Math.max(ly,y+70)+4; doc.line(L,y,R,y,1.5); y+=18;
+  // customer
+  doc.text(L,y,'Customer',11,true); y+=15;
+  pdfWrap([rec.customerName,rec.contact,rec.email].filter(Boolean).join(' · '),9.5,false,CW).forEach(l=>{ doc.text(L,y,l,9.5,false); y+=12; });
+  if(rec.serial){ doc.text(L,y,'Serial: '+rec.serial,9.5,false); y+=12; }
+  y+=8;
+  // table
+  const cols=[110,90,140,65,35,75], al=['l','l','l','r','r','r'], PAD=4, LH=11;
+  const drawRow=(cells,bold)=>{
+    const wr=cells.map((c,i)=>pdfWrap(c,9,bold,cols[i]-2*PAD)), h=Math.max(...wr.map(a=>a.length||1))*LH+2*PAD;
+    if(ensure(h)&&!bold) drawRow(['Model','Serial no.','Issue / error','Price','Qty','Total'],true);
+    let x=L;
+    cells.forEach((c,i)=>{
+      doc.rect(x,y,cols[i],h,0.5);
+      wr[i].forEach((l,k)=>{ const ty=y+PAD+8+k*LH; if(al[i]==='r') doc.text(x+cols[i]-PAD,ty,l,9,bold,'r'); else doc.text(x+PAD,ty,l,9,bold); });
+      x+=cols[i];
+    });
+    y+=h;
+  };
+  drawRow(['Model','Serial no.','Issue / error','Price','Qty','Total'],true);
+  (rec.items||[]).forEach(i=>drawRow([i.model||'',i.serial||'',i.error||'',fmt(i.price),String(i.qty==null?1:i.qty),fmt((i.price||0)*(i.qty||1))],false));
+  y+=14;
+  // photos
+  const photos=[]; (rec.items||[]).forEach((i,idx)=>(i.photos||[]).forEach(p=>photos.push({p,cap:i.model||('Device '+(idx+1))})));
+  if(photos.length){
+    ensure(150); doc.text(L,y,'Device photos',11,true); y+=10;
+    const BOX=118, GAP=12, per=Math.max(1,Math.floor((CW+GAP)/(BOX+GAP)));
+    let col=0;
+    for(const ph of photos){
+      const j=await imgToJpeg(ph.p,900); if(!j) continue;
+      if(col===0) ensure(BOX+26);
+      const sc=Math.min(BOX/j.w,BOX/j.h), w=j.w*sc, h=j.h*sc, x=L+col*(BOX+GAP);
+      const idx=doc.addImage(j);
+      doc.image(idx,x,y+4,w,h); doc.rect(x,y+4,w,h,0.5);
+      const cap=pdfWrap(ph.cap,8,false,BOX)[0]||''; doc.text(x,y+4+BOX+10,cap,8,false,'l',0.25);
+      col++; if(col>=per){ col=0; y+=BOX+26; }
+    }
+    if(col>0) y+=BOX+26;
+    y+=4;
+  }
+  // total
+  ensure(30);
+  const tot='Total: '+fmt(itemsTotal(rec.items))+(rec.paid?' — PAID':(kind==='invoices'?'':' — UNPAID'));
+  doc.text(R,y+12,tot,12,true,'r'); y+=30;
+  if(rec.notes){
+    ensure(26); doc.text(L,y,'Notes:',9.5,true); y+=12;
+    pdfWrap(rec.notes,9.5,false,CW).forEach(l=>{ ensure(12); doc.text(L,y,l,9.5,false); y+=12; });
+    y+=6;
+  }
+  // banking + terms
+  ensure(60);
+  doc.text(L,y,'Banking details:',8.5,true,'l',0.2); y+=11;
+  pdfWrap([s.bankName,s.accType,'Acc '+(s.accNo||''),'Branch '+(s.branchCode||'')].join(' · '),8.5,false,CW).forEach(l=>{ ensure(11); doc.text(L,y,l,8.5,false,'l',0.2); y+=11; });
+  y+=8;
+  const tl=String(s.terms||DEFAULT_TERMS).split(/\r?\n/);
+  tl.forEach((ln,i)=>{
+    pdfWrap(ln,8.5,i===0,CW).forEach(l=>{ ensure(11); doc.text(L,y,l,8.5,i===0,'l',0.2); y+=11; });
+  });
+  return doc.build();
+}
+async function downloadJob(kind,id){
+  const rec=state[kind].find(x=>x.id===id); if(!rec) return;
+  toast('Preparing PDF…');
+  try{
+    const blob=await buildJobPdf(kind,rec);
+    const name=pdfFilename(rec,kindHeading(kind))+'.pdf';
+    const url=URL.createObjectURL(blob), a=document.createElement('a');
+    a.href=url; a.download=name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),15000);
+  }catch(e){ console.error(e); toast('Could not create the PDF'); }
+}
+
 /* ---------- customers ---------- */
 function renderCustomers(main){
   main.innerHTML = `
   <header class="top"><div><h1>Customers</h1><div style="color:var(--ink-dim);font-size:13px">${state.customers.length} saved</div></div>
   <div class="toolbar"><button class="btn ghost searchtoggle" id="searchToggle" title="Search" aria-label="Search">${ICONS.search}</button><button class="btn ghost" id="importBtn">Import CSV</button><button class="btn ghost" id="exportBtn">Export CSV</button><button class="btn" id="addCustBtn">Add customer</button></div></header>
   <div class="searchbar"><input id="custSearch" placeholder="Search customers…"></div>
-  <div class="card"><div class="tablewrap" id="custTable"></div></div>
+  <div id="custTable"></div>
   <input type="file" id="csvFile" accept=".csv" style="display:none">`;
   document.getElementById('addCustBtn').onclick=()=>openCustForm(null);
   document.getElementById('custSearch').oninput=(e)=>drawCustTable(e.target.value);
@@ -967,11 +1187,13 @@ function drawCustTable(q){
   q=(q||'').toLowerCase();
   const rows = state.customers.filter(c=>!q || c.name.toLowerCase().includes(q) || (c.contact1||'').includes(q)).sort((a,b)=>a.name.localeCompare(b.name));
   const el=document.getElementById('custTable');
-  if(!rows.length){ el.innerHTML='<div class="empty">No customers yet.</div>'; return; }
-  el.innerHTML=`<table><thead><tr><th>Name</th><th>Devices</th><th>Contact 1</th><th>Contact 2</th><th>Email</th><th>Serial</th><th>Model</th><th></th></tr></thead><tbody>
-  ${rows.map(c=>`<tr class="clickable" onclick="openCustForm('${c.id}')"><td>${escapeHtml(c.name)}</td><td class="mono">${custStats(c).count}</td><td>${escapeHtml(c.contact1||'')}</td><td>${escapeHtml(c.contact2||'')}</td><td>${escapeHtml(c.email||'')}</td><td>${escapeHtml(c.serial||'')}</td><td>${escapeHtml(c.model||'')}</td>
-  <td><div class="acts"><button class="btn small ghost" title="Report" aria-label="Report" onclick="event.stopPropagation(); openCustReport('${c.id}')">📊</button><button class="btn small delbtn" title="Delete" aria-label="Delete" onclick="event.stopPropagation(); deleteCust('${c.id}')">🗑️</button></div></td></tr>`).join('')}
-  </tbody></table>`;
+  if(!rows.length){ el.innerHTML='<div class="card"><div class="empty">No customers yet.</div></div>'; return; }
+  const line=(lbl,val)=>val?`<div class="cl"><span>${lbl}</span><b>${escapeHtml(val)}</b></div>`:'';
+  el.innerHTML='<div class="custgrid">'+rows.map(c=>{ const n=custStats(c).count; return `<div class="custcard" onclick="openCustForm('${c.id}')">
+    <div class="ch"><div class="cn">${escapeHtml(c.name)}</div><span class="badge paid">${n} device${n===1?'':'s'}</span></div>
+    ${line('Contact 1',c.contact1)}${line('Contact 2',c.contact2)}${line('Email',c.email)}${line('Serial',c.serial)}${line('Model',c.model)}
+    <div class="acts" style="margin-top:12px"><button class="btn small ghost" title="Client report" aria-label="Client report" onclick="event.stopPropagation(); openCustReport('${c.id}')">📊</button><button class="btn small delbtn" title="Delete" aria-label="Delete" onclick="event.stopPropagation(); deleteCust('${c.id}')">🗑️</button></div>
+  </div>`; }).join('')+'</div>';
 }
 function custRecs(c){
   const nm=(c.name||'').trim().toLowerCase(), m=r=>(r.customerName||'').trim().toLowerCase()===nm;
@@ -1091,9 +1313,12 @@ const EXPENSE_CATS=['Office rent','Electricity','Fuel/Petrol','Auto repair/maint
 function renderExpenses(main){
   main.innerHTML=`
   <header class="top"><div><h1>Expenses</h1><div style="color:var(--ink-dim);font-size:13px">Track shop running costs.</div></div>
-  <button class="btn" id="addExpBtn">Add expense</button></header>
+  <div class="toolbar"><button class="btn ghost" id="addRecBtn">🔁 Add recurring</button><button class="btn" id="addExpBtn">Add expense</button></div></header>
+  <div class="card"><h3>Recurring expenses</h3><div style="color:var(--ink-dim);font-size:13px;margin-bottom:8px">Added to your expenses automatically (rent, internet, salaries…).</div><div class="tablewrap" id="recTable"></div></div>
   <div class="card"><div class="tablewrap" id="expTable"></div></div>`;
   document.getElementById('addExpBtn').onclick=()=>openExpForm(null);
+  document.getElementById('addRecBtn').onclick=()=>openRecForm(null);
+  drawRecTable();
   drawExpTable();
 }
 function drawExpTable(){
@@ -1102,9 +1327,89 @@ function drawExpTable(){
   if(!rows.length){ el.innerHTML='<div class="empty">No expenses logged yet.</div>'; return; }
   const total=rows.reduce((s,e)=>s+Number(e.amount||0),0);
   el.innerHTML=`<table><thead><tr><th>Date</th><th>Category</th><th>Note</th><th>Amount</th><th></th></tr></thead><tbody>
-  ${rows.map(e=>`<tr><td>${e.date||''}</td><td>${escapeHtml(e.category)}</td><td>${escapeHtml(e.note||'')}</td><td class="mono">${fmt(e.amount)}</td>
+  ${rows.map(e=>`<tr><td>${e.date||''}</td><td>${escapeHtml(e.category)}</td><td>${escapeHtml(e.note||'')}${e.recurId?' 🔁':''}</td><td class="mono">${fmt(e.amount)}</td>
   <td><div class="acts"><button class="btn small ghost" title="Edit" aria-label="Edit" onclick="openExpForm('${e.id}')">✏️</button><button class="btn small delbtn" title="Delete" aria-label="Delete" onclick="deleteExp('${e.id}')">🗑️</button></div></td></tr>`).join('')}
   </tbody></table><div class="total-line"><span>Total</span><b class="mono">${fmt(total)}</b></div>`;
+}
+/* ---------- recurring expenses (stored in the shared settings, expenses are generated automatically) ---------- */
+const REC_LABEL={weekly:'Every week',monthly:'Every month',yearly:'Every year'};
+function recList(){ return state.settings.recurring||(state.settings.recurring=[]); }
+function pad2(n){ return String(n).padStart(2,'0'); }
+function addDays(d,n){ const x=new Date(d+'T00:00:00'); x.setDate(x.getDate()+n); return x.getFullYear()+'-'+pad2(x.getMonth()+1)+'-'+pad2(x.getDate()); }
+function recDate(tp,k){
+  const a=String(tp.startDate).split('-').map(Number), y=a[0], m=a[1], d=a[2];
+  if(tp.freq==='weekly') return addDays(tp.startDate,7*k);
+  if(tp.freq==='yearly'){ const yy=y+k, dim=new Date(yy,m,0).getDate(); return yy+'-'+pad2(m)+'-'+pad2(Math.min(d,dim)); }
+  const m0=(m-1)+k, yy=y+Math.floor(m0/12), mm=m0%12+1, dim=new Date(yy,mm,0).getDate();
+  return yy+'-'+pad2(mm)+'-'+pad2(Math.min(d,dim));
+}
+function recNext(tp){
+  const td=today();
+  for(let k=0;k<1200;k++){ const dt=recDate(tp,k); if(tp.endDate&&dt>tp.endDate) return ''; if(dt>td) return dt; }
+  return '';
+}
+function runRecurring(){
+  const list=recList(); if(!list.length) return 0;
+  const td=today(); let made=0, changed=false;
+  list.forEach(tp=>{
+    if(!tp.startDate) return;
+    let last=tp.lastGenerated||'';
+    for(let k=0;k<1200;k++){
+      const dt=recDate(tp,k);
+      if(dt>td||(tp.endDate&&dt>tp.endDate)) break;
+      if(dt<=last) continue;
+      const id='r_'+tp.id+'_'+dt;
+      if(!state.expenses.some(e=>e.id===id)){ state.expenses.push({id,date:dt,category:tp.category,note:tp.note||'',amount:Number(tp.amount)||0,recurId:tp.id}); made++; }
+      last=dt;
+    }
+    if(last!==(tp.lastGenerated||'')){ tp.lastGenerated=last; changed=true; }
+  });
+  if(made||changed) save();
+  return made;
+}
+function drawRecTable(){
+  const el=document.getElementById('recTable'); if(!el) return;
+  const rows=recList();
+  if(!rows.length){ el.innerHTML='<div class="empty">No recurring expenses yet. Tap “Add recurring” for rent, internet, salaries…</div>'; return; }
+  el.innerHTML=`<table><thead><tr><th>Expense</th><th>Amount</th><th>Repeats</th><th>Started</th><th>Next due</th><th></th></tr></thead><tbody>
+  ${rows.map(r=>{ const nx=recNext(r); return `<tr class="clickable" onclick="openRecForm('${r.id}')"><td>${escapeHtml(r.category)}${r.note?' · '+escapeHtml(r.note):''}</td><td class="mono">${fmt(r.amount)}</td><td>${REC_LABEL[r.freq]||r.freq}</td><td>${niceDate(r.startDate)}</td><td>${nx?niceDate(nx):'Ended'}</td>
+  <td><div class="acts"><button class="btn small ghost" title="Edit" aria-label="Edit" onclick="event.stopPropagation(); openRecForm('${r.id}')">✏️</button><button class="btn small delbtn" title="Delete" aria-label="Delete" onclick="event.stopPropagation(); deleteRec('${r.id}')">🗑️</button></div></td></tr>`; }).join('')}
+  </tbody></table>`;
+}
+function deleteRec(id){
+  const r=recList().find(x=>x.id===id); if(!r) return;
+  askConfirm('Delete recurring expense?',r.category+' · '+fmt(r.amount)+' · '+(REC_LABEL[r.freq]||'')+'. It will stop being added automatically. Expenses already added are kept.',()=>{
+    state.settings.recurring=recList().filter(x=>x.id!==id); save(); drawRecTable(); toast('Deleted');
+  });
+}
+function openRecForm(id){
+  const editing=id?recList().find(x=>x.id===id):null;
+  const r=editing?{...editing}:{id:uid(),category:EXPENSE_CATS[0],note:'',amount:0,freq:'monthly',startDate:today(),endDate:'',lastGenerated:''};
+  document.getElementById('modalroot').innerHTML=`<div class="modal-bg"><div class="modal">
+  <button class="closeX" onclick="closeModal()">✕</button>
+  <h2>${editing?'Edit':'Add'} recurring expense</h2>
+  <div class="form-grid">
+    <div class="field"><label>Category</label><select id="r_cat">${EXPENSE_CATS.map(c=>`<option ${c===r.category?'selected':''}>${c}</option>`).join('')}</select></div>
+    <div class="field"><label>Amount</label><input id="r_amt" type="number" step="0.01" value="${r.amount}"></div>
+    <div class="field"><label>Repeats</label><select id="r_freq"><option value="weekly" ${r.freq==='weekly'?'selected':''}>Every week</option><option value="monthly" ${r.freq==='monthly'?'selected':''}>Every month</option><option value="yearly" ${r.freq==='yearly'?'selected':''}>Every year</option></select></div>
+    <div class="field"><label>First date (e.g. the day rent is due)</label><input id="r_start" type="date" value="${r.startDate}" ${r.lastGenerated?'disabled':''}></div>
+    <div class="field"><label>Stop after (optional)</label><input id="r_end" type="date" value="${r.endDate||''}"></div>
+    <div class="field"><label>Note</label><input id="r_note" value="${escapeHtml(r.note)}" placeholder="e.g. Shop rent"></div>
+  </div>
+  <div style="color:var(--ink-dim);font-size:12px;margin-top:8px">The expense is added automatically on each due date. A first date in the past adds the earlier ones too. Changes only affect future entries.</div>
+  <div class="toolbar" style="margin-top:14px"><button class="btn" id="saveRec">Save</button><button class="btn ghost" onclick="closeModal()">Cancel</button></div>
+  </div></div>`;
+  document.getElementById('saveRec').onclick=()=>{
+    r.category=document.getElementById('r_cat').value; r.amount=Number(document.getElementById('r_amt').value)||0;
+    r.freq=document.getElementById('r_freq').value; r.note=document.getElementById('r_note').value.trim();
+    if(!r.lastGenerated) r.startDate=document.getElementById('r_start').value;
+    r.endDate=document.getElementById('r_end').value;
+    if(!r.amount){ toast('Enter the amount'); return; }
+    if(!r.startDate){ toast('Choose the first date'); return; }
+    const list=recList(), i=list.findIndex(x=>x.id===r.id);
+    if(i>=0) list[i]=r; else list.push(r);
+    runRecurring(); save(); closeModal(); render(); toast(editing?'Recurring expense updated':'Recurring expense added');
+  };
 }
 function deleteExp(id){
   const e=state.expenses.find(x=>x.id===id); if(!e) return;
