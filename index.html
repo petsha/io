@@ -8,6 +8,7 @@
 <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#2B87DB">
+<script>(function(){try{var t=localStorage.getItem('kieltec_theme')||'auto';if(t==='auto'){var f=localStorage.getItem('kieltec_night_from')||'19:00',e=localStorage.getItem('kieltec_night_to')||'06:00';var m=function(s){var p=s.split(':');return (+p[0]||0)*60+(+p[1]||0)};var n=new Date(),c=n.getHours()*60+n.getMinutes(),a=m(f),b=m(e);t=(a>b?(c>=a||c<b):(c>=a&&c<b))?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(x){}})();</script>
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Kieltec">
@@ -130,6 +131,9 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--accent);outline-
 .field{margin-bottom:2px;}
 .itemsrow{display:grid;grid-template-columns:1.8fr 1.4fr 1.8fr 80px 60px 90px 32px;gap:6px;margin-bottom:6px;align-items:end;}
 @media (max-width:600px){.form-grid{grid-template-columns:1fr;} .itemsrow{grid-template-columns:1fr 1fr;}}
+.repairs{background:var(--bg-alt);border:1px solid var(--line);border-radius:8px;padding:10px;margin:2px 0 10px;}
+.reprow{display:grid;grid-template-columns:1fr 110px 32px;gap:6px;margin-bottom:6px;align-items:center;}
+input[readonly]{opacity:.75;}
 .itemphotos{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:0 0 12px;}
 .phwrap{position:relative;display:inline-block;}
 .phwrap img{width:54px;height:54px;object-fit:cover;border-radius:6px;border:1px solid var(--line);cursor:pointer;display:block;}
@@ -400,22 +404,24 @@ function itemsTotal(items){ return (items||[]).reduce((s,i)=>s+(Number(i.price)|
 
 /* ---------- theme ---------- */
 function nightHours(){ return {from:localStorage.getItem('kieltec_night_from')||'19:00', to:localStorage.getItem('kieltec_night_to')||'06:00'}; }
+function themePref(){ try{ return localStorage.getItem('kieltec_theme')||state.theme||'auto'; }catch(e){ return state.theme||'auto'; } }
+function setThemePref(v){ state.theme=v; try{ localStorage.setItem('kieltec_theme',v); }catch(e){} }
 function toMin(s){ const p=String(s||'0:0').split(':'); return (+p[0]||0)*60+(+p[1]||0); }
 function isNight(){
   const h=nightHours(), n=new Date(), m=n.getHours()*60+n.getMinutes(), f=toMin(h.from), e=toMin(h.to);
   return f>e ? (m>=f||m<e) : (m>=f&&m<e);
 }
 function applyTheme(){
-  const th = state.theme==='auto' ? (isNight()?'dark':'light') : state.theme;
+  const pref=themePref(); const th = pref==='auto' ? (isNight()?'dark':'light') : pref;
   document.documentElement.setAttribute('data-theme', th);
   const mc=document.querySelector('meta[name="theme-color"]'); if(mc) mc.setAttribute('content', th==='dark'?'#15171A':'#2B87DB');
 }
 applyTheme();
-setInterval(()=>{ if(state.theme==='auto') applyTheme(); },60000);
+setInterval(()=>{ if(themePref()==='auto') applyTheme(); },60000);
 document.addEventListener('visibilitychange',()=>{ if(!document.hidden) applyTheme(); });
 function toggleTheme(){
-  const cur=state.theme;
-  state.theme = cur==='dark' ? 'light' : (cur==='light' ? 'auto' : 'dark');
+  const cur=themePref();
+  setThemePref(cur==='dark' ? 'light' : (cur==='light' ? 'auto' : 'dark'));
   applyTheme(); save(); render();
 }
 
@@ -470,7 +476,7 @@ function renderNav(){
   side.appendChild(list);
   const themeBtn=document.createElement('button');
   themeBtn.className='themebtn'; themeBtn.style.marginTop='14px'; themeBtn.style.width='100%';
-  themeBtn.textContent='Theme: '+(state.theme==='auto'?'Auto (night)':state.theme==='dark'?'Dark':'Light');
+  themeBtn.textContent='Theme: '+(themePref()==='auto'?'Auto (night)':themePref()==='dark'?'Dark':'Light');
   themeBtn.onclick=toggleTheme;
   side.appendChild(themeBtn);
 
@@ -578,7 +584,6 @@ function renderDashboard(main){
   <div class="card periodbar"><div class="row">
     <div class="field"><label>View by</label><select id="dashMode"><option value="month" ${day?'':'selected'}>Month</option><option value="day" ${day?'selected':''}>Day</option></select></div>
     <div class="field"><label>${day?'Date':'Month'}</label><input id="dashPick" type="${day?'date':'month'}" value="${day?dashDay:dashMonth}"></div>
-    <div class="field" style="flex:0 0 auto"><button class="btn ghost" id="dashNow">${day?'Today':'This month'}</button></div>
   </div><h2 style="margin:12px 0 0">${pl}</h2></div>
   <div class="grid stat-grid">
     <button class="stat" data-s="invoiced"><div class="num">${fmt(d.invTotal)}</div><div class="lbl">Invoiced — ${pl}</div><div class="more">${d.inv.length} invoice${d.inv.length===1?'':'s'} · tap for summary ›</div></button>
@@ -591,7 +596,6 @@ function renderDashboard(main){
   main.querySelectorAll('button.stat').forEach(b=>b.onclick=()=>openDashSummary(b.dataset.s));
   document.getElementById('dashMode').onchange=(e)=>{ dashMode=e.target.value; render(); };
   document.getElementById('dashPick').onchange=(e)=>{ if(!e.target.value) return; if(dashMode==='day') dashDay=e.target.value; else dashMonth=e.target.value; render(); };
-  document.getElementById('dashNow').onclick=()=>{ dashDay=today(); dashMonth=monthKey(today()); render(); };
 }
 function recentTable(){
   const rows=[...state.bookings.map(b=>({...b,kind:'Booking'})), ...state.invoices.map(i=>({...i,kind:'Invoice'}))]
@@ -748,11 +752,16 @@ function openJobForm(kind, id){
         <div><label>Model</label><input data-i="${idx}" data-f="model" value="${escapeHtml(it.model)}"></div>
         <div><label>Serial no.</label><input data-i="${idx}" data-f="serial" value="${escapeHtml(it.serial)}"></div>
         <div><label>Issue / error</label><input data-i="${idx}" data-f="error" value="${escapeHtml(it.error)}"></div>
-        <div><label>Price</label><input data-i="${idx}" data-f="price" type="number" step="0.01" value="${it.price}"></div>
+        <div><label>Price</label><input data-i="${idx}" data-f="price" type="number" step="0.01" value="${it.price}" ${(it.repairs||[]).length?'readonly title="Total of the repairs below"':''}></div>
         <div><label>Qty</label><input data-i="${idx}" data-f="qty" type="number" step="1" value="${it.qty}"></div>
         <div><label>Line total</label><input disabled data-lt="${idx}" value="${fmt((it.price||0)*(it.qty||1))}"></div>
         <button class="rowbtn" title="Remove" data-rm="${idx}">✕</button>
       </div>
+      ${kind==='bookings'?'':`<div class="repairs">
+        <label>${kind==='quotes'?'Repair to be done':'Repair done'} (add one line per repair, each with its own price)</label>
+        ${(it.repairs||[]).map((r,ri)=>`<div class="reprow"><input data-ri="${idx}:${ri}" data-rf="desc" placeholder="e.g. HDMI port replacement" value="${escapeHtml(r.desc)}"><input data-ri="${idx}:${ri}" data-rf="price" type="number" step="0.01" placeholder="Price" value="${r.price}"><button class="rowbtn" type="button" title="Remove repair" data-rrm="${idx}:${ri}">✕</button></div>`).join('')}
+        <button class="btn ghost small" type="button" data-radd="${idx}">+ Add repair</button>
+      </div>`}
       <div class="itemphotos">
         ${(it.photos||[]).map((p,pi)=>`<span class="phwrap"><img src="${p}" data-view="${idx}:${pi}" title="View photo"><button class="phrm" data-prm="${idx}:${pi}" title="Remove photo">✕</button></span>`).join('')}
         <button class="btn ghost small" type="button" data-cam="${idx}">📷 Photo</button>
@@ -767,6 +776,34 @@ function openJobForm(kind, id){
         const lt=wrap.querySelector(`input[data-lt="${idx}"]`);
         if(lt) lt.value=fmt((it.price||0)*(it.qty||1));
         document.getElementById('totalDisp').textContent = fmt(itemsTotal(rec.items));
+      };
+    });
+    const refreshLine=(idx)=>{
+      const it=rec.items[idx];
+      const pr=wrap.querySelector(`input[data-i="${idx}"][data-f="price"]`); if(pr) pr.value=it.price;
+      const lt=wrap.querySelector(`input[data-lt="${idx}"]`); if(lt) lt.value=fmt((it.price||0)*(it.qty||1));
+      document.getElementById('totalDisp').textContent=fmt(itemsTotal(rec.items));
+    };
+    const sumRepairs=(it)=>{ it.price=Math.round((it.repairs||[]).reduce((s,r)=>s+(Number(r.price)||0),0)*100)/100; };
+    wrap.querySelectorAll('input[data-ri]').forEach(inp=>{
+      inp.oninput=()=>{
+        const [i,r]=inp.dataset.ri.split(':').map(Number), f=inp.dataset.rf;
+        rec.items[i].repairs[r][f]= f==='price' ? Number(inp.value) : inp.value;
+        sumRepairs(rec.items[i]); refreshLine(i);
+      };
+    });
+    wrap.querySelectorAll('button[data-radd]').forEach(btn=>{
+      btn.onclick=()=>{
+        const it=rec.items[+btn.dataset.radd]; it.repairs=it.repairs||[];
+        it.repairs.push({desc:'',price: it.repairs.length?0:(Number(it.price)||0)});
+        sumRepairs(it); drawItems(); document.getElementById('totalDisp').textContent=fmt(itemsTotal(rec.items));
+      };
+    });
+    wrap.querySelectorAll('button[data-rrm]').forEach(btn=>{
+      btn.onclick=()=>{
+        const [i,r]=btn.dataset.rrm.split(':').map(Number), it=rec.items[i];
+        it.repairs.splice(r,1); if(it.repairs.length) sumRepairs(it);
+        drawItems(); document.getElementById('totalDisp').textContent=fmt(itemsTotal(rec.items));
       };
     });
     wrap.querySelectorAll('button[data-rm]').forEach(btn=>{
@@ -827,6 +864,7 @@ function openJobForm(kind, id){
     rec.dueDate=document.getElementById('f_due').value;
     rec.notes=document.getElementById('f_notes').value;
     rec.paid=document.getElementById('f_paid').checked;
+    rec.items.forEach(it=>{ if(it.repairs){ it.repairs=it.repairs.filter(r=>(r.desc||'').trim()||Number(r.price)); if(it.repairs.length) it.price=Math.round(it.repairs.reduce((s,r)=>s+(Number(r.price)||0),0)*100)/100; else delete it.repairs; } });
     if(!rec.customerName){ toast('Customer name is required'); return; }
     const arr=state[kind];
     const i=arr.findIndex(x=>x.id===rec.id);
@@ -889,7 +927,7 @@ function printJob(kind,id){
     <div>${escapeHtml(rec.customerName)}${rec.contact?' · '+escapeHtml(rec.contact):''}${rec.email?' · '+escapeHtml(rec.email):''}</div>
     ${rec.serial?`<div>Serial: ${escapeHtml(rec.serial)}</div>`:''}
     <table class="pr-table"><thead><tr><th>Model</th><th>Serial no.</th><th>Issue / error</th><th>Price</th><th>Qty</th><th>Total</th></tr></thead>
-    <tbody>${(rec.items||[]).map(i=>`<tr><td>${escapeHtml(i.model)}</td><td>${escapeHtml(i.serial)}</td><td>${escapeHtml(i.error)}</td><td>${fmt(i.price)}</td><td>${i.qty}</td><td>${fmt((i.price||0)*(i.qty||1))}</td></tr>`).join('')}</tbody></table>
+    <tbody>${(rec.items||[]).map(i=>`<tr><td>${escapeHtml(i.model)}</td><td>${escapeHtml(i.serial)}</td><td>${escapeHtml(i.error)}</td><td>${fmt(i.price)}</td><td>${i.qty}</td><td>${fmt((i.price||0)*(i.qty||1))}</td></tr>`+(i.repairs||[]).map(r=>`<tr><td colspan="3" style="padding-left:18px;color:#333">– Repair: ${escapeHtml(r.desc||'')}</td><td style="color:#333">${fmt(r.price)}</td><td></td><td></td></tr>`).join('')).join('')}</tbody></table>
     ${(rec.items||[]).some(i=>(i.photos||[]).length)?`<h3>Device photos</h3><div class="pr-photos">${(rec.items||[]).flatMap((i,idx)=>(i.photos||[]).map(p=>`<figure><img src="${p}"><figcaption>${escapeHtml(i.model||('Device '+(idx+1)))}</figcaption></figure>`)).join('')}</div>`:''}
     <div class="pr-total">Total: ${fmt(itemsTotal(rec.items))}${rec.paid?' — PAID':(kind==='invoices'?'':' — UNPAID')}</div>
     ${rec.notes?`<div style="margin-top:8px"><b>Notes:</b> ${escapeHtml(rec.notes)}</div>`:''}
@@ -1116,7 +1154,18 @@ async function buildJobPdf(kind,rec){
     y+=h;
   };
   drawRow(['Model','Serial no.','Issue / error','Price','Qty','Total'],true);
-  (rec.items||[]).forEach(i=>drawRow([i.model||'',i.serial||'',i.error||'',fmt(i.price),String(i.qty==null?1:i.qty),fmt((i.price||0)*(i.qty||1))],false));
+  const drawSub=(desc,price)=>{
+    const w3=cols[0]+cols[1]+cols[2], wr=pdfWrap(desc,8.5,false,w3-2*PAD-12), h=Math.max(1,wr.length)*10.5+2*PAD-2;
+    ensure(h);
+    doc.rect(L,y,w3,h,0.5); doc.rect(L+w3,y,cols[3],h,0.5); doc.rect(L+w3+cols[3],y,cols[4],h,0.5); doc.rect(L+w3+cols[3]+cols[4],y,cols[5],h,0.5);
+    wr.forEach((l,k)=>doc.text(L+PAD+12,y+PAD+7+k*10.5,l,8.5,false,'l',0.25));
+    doc.text(L+w3+cols[3]-PAD,y+PAD+7,price,8.5,false,'r',0.25);
+    y+=h;
+  };
+  (rec.items||[]).forEach(i=>{
+    drawRow([i.model||'',i.serial||'',i.error||'',fmt(i.price),String(i.qty==null?1:i.qty),fmt((i.price||0)*(i.qty||1))],false);
+    (i.repairs||[]).forEach(r=>drawSub('- Repair: '+(r.desc||''),fmt(r.price)));
+  });
   y+=14;
   // photos
   const photos=[]; (rec.items||[]).forEach((i,idx)=>(i.photos||[]).forEach(p=>photos.push({p,cap:i.model||('Device '+(idx+1))})));
@@ -1646,8 +1695,8 @@ function renderSettings(main){
     const ap=document.createElement('div'); ap.className='card'; const nh=nightHours();
     ap.innerHTML='<h3>Appearance</h3><div class="form-grid"><div class="field"><label>Theme</label><select id="thSel"><option value="auto">Auto – night mode by time of day</option><option value="dark">Always dark</option><option value="light">Always light</option></select></div><div></div><div class="field"><label>Night mode starts</label><input type="time" id="nFrom" value="'+nh.from+'"></div><div class="field"><label>Night mode ends</label><input type="time" id="nTo" value="'+nh.to+'"></div></div>';
     main.appendChild(ap);
-    const sel=document.getElementById('thSel'); sel.value=state.theme;
-    sel.onchange=()=>{ state.theme=sel.value; applyTheme(); save(); render(); };
+    const sel=document.getElementById('thSel'); sel.value=themePref();
+    sel.onchange=()=>{ setThemePref(sel.value); applyTheme(); save(); toast('Saved'); };
     document.getElementById('nFrom').onchange=(e)=>{ try{ localStorage.setItem('kieltec_night_from',e.target.value||'19:00'); }catch(x){} applyTheme(); };
     document.getElementById('nTo').onchange=(e)=>{ try{ localStorage.setItem('kieltec_night_to',e.target.value||'06:00'); }catch(x){} applyTheme(); };
   }
