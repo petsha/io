@@ -131,9 +131,6 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--accent);outline-
 .field{margin-bottom:2px;}
 .itemsrow{display:grid;grid-template-columns:1.8fr 1.4fr 1.8fr 80px 60px 90px 32px;gap:6px;margin-bottom:6px;align-items:end;}
 @media (max-width:600px){.form-grid{grid-template-columns:1fr;} .itemsrow{grid-template-columns:1fr 1fr;}}
-.repairs{background:var(--bg-alt);border:1px solid var(--line);border-radius:8px;padding:10px;margin:2px 0 10px;}
-.reprow{display:grid;grid-template-columns:1fr 110px 32px;gap:6px;margin-bottom:6px;align-items:center;}
-input[readonly]{opacity:.75;}
 .itemphotos{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:0 0 12px;}
 .phwrap{position:relative;display:inline-block;}
 .phwrap img{width:54px;height:54px;object-fit:cover;border-radius:6px;border:1px solid var(--line);cursor:pointer;display:block;}
@@ -537,7 +534,7 @@ function applyMobileSearch(){
 }
 
 function escapeHtml(s){ return (s==null?'':String(s)).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
-function titleCase(s){ return String(s||'').replace(/(^|[^A-Za-z])([a-z])/g,(m,p,c)=>p+c.toUpperCase()); }
+function titleCase(s){ return String(s||'').replace(/(^|[\s\-\/(\[])(\p{Ll})/gu,(m,p,c)=>p+c.toUpperCase()); }
 function liveTitleCase(el){
   if(!el) return;
   el.addEventListener('input',()=>{
@@ -546,6 +543,17 @@ function liveTitleCase(el){
     try{ el.setSelectionRange(pos,pos); }catch(e){}
   });
 }
+
+/* every word starts with a capital letter while typing (not for emails, serials, searches, terms…) */
+const NOCAP=new Set(['f_email','c_email','d_email','s_email','s_web','s_accno','s_branch','s_reg','f_serial','c_serial','d_serial','s_terms','jobSearch','custSearch','mSearchInput','lg_e','lg_p','thSel']);
+document.addEventListener('input',(e)=>{
+  const el=e.target; if(!el||e.isComposing) return;
+  if(el.tagName!=='INPUT'&&el.tagName!=='TEXTAREA') return;
+  if(el.tagName==='INPUT'&&(el.type||'text')!=='text') return;
+  if(NOCAP.has(el.id)||(el.dataset&&el.dataset.f==='serial')) return;
+  const v=el.value, nv=titleCase(v);
+  if(v!==nv){ const pos=el.selectionStart; el.value=nv; try{ el.setSelectionRange(pos,pos); }catch(x){} }
+},true);
 
 /* ---------- render router ---------- */
 function render(){
@@ -562,6 +570,9 @@ function render(){
 /* ---------- dashboard ---------- */
 const MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
 const MONTHS_S=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+function clockOf(iso){ const d=new Date(iso); return pad2(d.getHours())+':'+pad2(d.getMinutes()); }
+function localDateOf(iso){ const d=new Date(iso); return d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate()); }
+function timeOf(r){ return r&&r.createdAt?', '+clockOf(r.createdAt):''; }
 function monthName(mk){ const p=String(mk||'').split('-'); return (MONTHS[(+p[1])-1]||mk)+' '+p[0]; }
 function niceDate(d){ const p=String(d||'').split('-'); if(p.length!==3) return d||''; return (+p[2])+' '+(MONTHS_S[(+p[1])-1]||p[1])+' '+p[0]; }
 function longDate(d){ const p=String(d||'').split('-'); if(p.length!==3) return d||''; return (+p[2])+' '+(MONTHS[(+p[1])-1]||p[1])+' '+p[0]; }
@@ -576,11 +587,25 @@ function dashData(){
   const sum=a=>a.reduce((s,r)=>s+itemsTotal(r.items),0);
   return {inv,unpaid,exps,books,invTotal:sum(inv),outTotal:sum(unpaid),expTotal:exps.reduce((s,e)=>s+Number(e.amount||0),0),bookTotal:sum(books)};
 }
+function userName(){
+  try{
+    const tok=(sess&&sess.access_token)||'', b=tok.split('.')[1]; if(!b) return '';
+    const j=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(b.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0))));
+    const md=j.user_metadata||{};
+    let n=md.full_name||md.name||md.username||String(j.email||'').split('@')[0]||'';
+    const m=String(n).match(/[A-Za-z\u00C0-\u024F]+/);
+    return m?titleCase(m[0]):'';
+  }catch(e){ return ''; }
+}
+function greeting(){
+  const h=new Date().getHours(), g=h<12?'Good morning':h<18?'Good afternoon':'Good evening', n=userName();
+  return n?g+', '+n:g;
+}
 function renderDashboard(main){
   const pl=periodLabel(), d=dashData();
   const day=dashMode==='day';
   main.innerHTML = `
-  <header class="top"><div><h1>Dashboard</h1><div style="color:var(--ink-dim);font-size:13px">Pick a month or a day, then tap a box for the summary.</div></div></header>
+  <header class="top"><div><h1>${escapeHtml(greeting())}</h1><div style="color:var(--ink-dim);font-size:13px">Pick a month or a day, then tap a box for the summary.</div></div></header>
   <div class="card periodbar"><div class="row">
     <div class="field"><label>View by</label><select id="dashMode"><option value="month" ${day?'':'selected'}>Month</option><option value="day" ${day?'selected':''}>Day</option></select></div>
     <div class="field"><label>${day?'Date':'Month'}</label><input id="dashPick" type="${day?'date':'month'}" value="${day?dashDay:dashMonth}"></div>
@@ -602,7 +627,7 @@ function recentTable(){
     .filter(r=>inPeriod(r.date)).sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(b.no-a.no));
   if(!rows.length) return '<div class="card"><div class="empty">No bookings or invoices in '+periodLabel()+'.</div></div>';
   return '<div class="custgrid">'+rows.map(r=>`<div class="custcard" onclick="openJobForm('${r.kind==='Booking'?'bookings':'invoices'}','${r.id}')">
-    <div class="ch"><div><div class="cn">${escapeHtml(r.customerName)}</div><div class="mono" style="color:var(--ink-dim);font-size:12px;margin-top:2px">${r.kind} #${r.no} · ${niceDate(r.date)}</div></div><span class="badge ${r.paid?'paid':'unpaid'}">${r.paid?'Paid':'Unpaid'}</span></div>
+    <div class="ch"><div><div class="cn">${escapeHtml(r.customerName)}</div><div class="mono" style="color:var(--ink-dim);font-size:12px;margin-top:2px">${r.kind} #${r.no} · ${niceDate(r.date)}${timeOf(r)}</div></div><span class="badge ${r.paid?'paid':'unpaid'}">${r.paid?'Paid':'Unpaid'}</span></div>
     <div class="cl"><span>Amount</span><b class="mono" style="font-size:15px">${fmt(itemsTotal(r.items))}</b></div>
   </div>`).join('')+'</div>';
 }
@@ -612,7 +637,7 @@ function sumLines(arr){
 function jobRowsHtml(kind,rows){
   if(!rows.length) return '<div class="empty">Nothing to show.</div>';
   return '<div class="custgrid mini">'+rows.map(r=>`<div class="custcard" onclick="openJobForm('${kind}','${r.id}')">
-    <div class="ch"><div><div class="cn" style="font-size:14px">${escapeHtml(r.customerName)}</div><div class="mono" style="color:var(--ink-dim);font-size:12px;margin-top:2px">#${r.no} · ${niceDate(r.date)}</div></div><span class="badge ${r.paid?'paid':'unpaid'}">${r.paid?'Paid':'Unpaid'}</span></div>
+    <div class="ch"><div><div class="cn" style="font-size:14px">${escapeHtml(r.customerName)}</div><div class="mono" style="color:var(--ink-dim);font-size:12px;margin-top:2px">#${r.no} · ${niceDate(r.date)}${timeOf(r)}</div></div><span class="badge ${r.paid?'paid':'unpaid'}">${r.paid?'Paid':'Unpaid'}</span></div>
     <div class="cl"><span>${escapeHtml((r.items||[]).map(i=>i.model).filter(Boolean).join(', ')||'—')}</span><b class="mono">${fmt(itemsTotal(r.items))}</b></div>
   </div>`).join('')+'</div>';
 }
@@ -683,7 +708,7 @@ function drawJobTable(kind, q){
       ? `<button class="btn small ghost" onclick="event.stopPropagation(); togglePaid('${kind}','${r.id}')">Mark paid</button>`
       : `<span class="badge ${r.paid?'paid':'unpaid'}" style="cursor:pointer" onclick="event.stopPropagation(); togglePaid('${kind}','${r.id}')">${r.paid?'Paid':'Unpaid'}</span>`;
     return `<div class="custcard" onclick="openJobForm('${kind}','${r.id}')">
-      <div class="ch"><div><div class="cn">${escapeHtml(r.customerName)}</div><div class="mono" style="color:var(--ink-dim);font-size:12px;margin-top:2px">#${r.no} · ${niceDate(r.date)}</div></div>${status}</div>
+      <div class="ch"><div><div class="cn">${escapeHtml(r.customerName)}</div><div class="mono" style="color:var(--ink-dim);font-size:12px;margin-top:2px">#${r.no} · ${niceDate(r.date)}${timeOf(r)}</div></div>${status}</div>
       <div class="cl"><span>Items</span><b>${escapeHtml(models)}</b></div>
       <div class="cl"><span>Total</span><b class="mono" style="font-size:15px">${fmt(itemsTotal(r.items))}</b></div>
       <div class="acts" style="margin-top:12px"><button class="btn small ghost" title="Download PDF" aria-label="Download PDF" onclick="event.stopPropagation(); downloadJob('${kind}','${r.id}')">⬇️</button><button class="btn small ghost" title="Print" aria-label="Print" onclick="event.stopPropagation(); printJob('${kind}','${r.id}')">🖨️</button><button class="btn small delbtn" title="Delete" aria-label="Delete" onclick="event.stopPropagation(); deleteJob('${kind}','${r.id}')">🗑️</button></div>
@@ -720,6 +745,7 @@ function openJobForm(kind, id){
   modalRoot.innerHTML = `<div class="modal-bg" id="mbg"><div class="modal">
     <button class="closeX" onclick="closeModal()">✕</button>
     <h2>${editing?'Edit':'New'} ${kindLabel(kind)} <span class="mono" style="color:var(--ink-dim);font-size:14px">#${rec.no}</span></h2>
+    ${rec.createdAt?`<div style="color:var(--ink-dim);font-size:12px;margin:-8px 0 12px">Created ${niceDate(localDateOf(rec.createdAt))}, ${clockOf(rec.createdAt)}</div>`:''}
     <div class="form-grid">
       <div class="field"><label>Customer name</label><input id="f_name" list="custList" value="${escapeHtml(rec.customerName)}"></div>
       <datalist id="custList">${state.customers.map(c=>`<option value="${escapeHtml(c.name)}">`).join('')}</datalist>
@@ -751,17 +777,12 @@ function openJobForm(kind, id){
       <div class="itemsrow">
         <div><label>Model</label><input data-i="${idx}" data-f="model" value="${escapeHtml(it.model)}"></div>
         <div><label>Serial no.</label><input data-i="${idx}" data-f="serial" value="${escapeHtml(it.serial)}"></div>
-        <div><label>Issue / error</label><input data-i="${idx}" data-f="error" value="${escapeHtml(it.error)}"></div>
-        <div><label>Price</label><input data-i="${idx}" data-f="price" type="number" step="0.01" value="${it.price}" ${(it.repairs||[]).length?'readonly title="Total of the repairs below"':''}></div>
+        <div><label>${kind==='bookings'?'Issue / error':'Repair'}</label><input data-i="${idx}" data-f="error" value="${escapeHtml(it.error)}"></div>
+        <div><label>Price</label><input data-i="${idx}" data-f="price" type="number" step="0.01" value="${it.price}"></div>
         <div><label>Qty</label><input data-i="${idx}" data-f="qty" type="number" step="1" value="${it.qty}"></div>
         <div><label>Line total</label><input disabled data-lt="${idx}" value="${fmt((it.price||0)*(it.qty||1))}"></div>
         <button class="rowbtn" title="Remove" data-rm="${idx}">✕</button>
       </div>
-      ${kind==='bookings'?'':`<div class="repairs">
-        <label>${kind==='quotes'?'Repair to be done':'Repair done'} (add one line per repair, each with its own price)</label>
-        ${(it.repairs||[]).map((r,ri)=>`<div class="reprow"><input data-ri="${idx}:${ri}" data-rf="desc" placeholder="e.g. HDMI port replacement" value="${escapeHtml(r.desc)}"><input data-ri="${idx}:${ri}" data-rf="price" type="number" step="0.01" placeholder="Price" value="${r.price}"><button class="rowbtn" type="button" title="Remove repair" data-rrm="${idx}:${ri}">✕</button></div>`).join('')}
-        <button class="btn ghost small" type="button" data-radd="${idx}">+ Add repair</button>
-      </div>`}
       <div class="itemphotos">
         ${(it.photos||[]).map((p,pi)=>`<span class="phwrap"><img src="${p}" data-view="${idx}:${pi}" title="View photo"><button class="phrm" data-prm="${idx}:${pi}" title="Remove photo">✕</button></span>`).join('')}
         <button class="btn ghost small" type="button" data-cam="${idx}">📷 Photo</button>
@@ -776,34 +797,6 @@ function openJobForm(kind, id){
         const lt=wrap.querySelector(`input[data-lt="${idx}"]`);
         if(lt) lt.value=fmt((it.price||0)*(it.qty||1));
         document.getElementById('totalDisp').textContent = fmt(itemsTotal(rec.items));
-      };
-    });
-    const refreshLine=(idx)=>{
-      const it=rec.items[idx];
-      const pr=wrap.querySelector(`input[data-i="${idx}"][data-f="price"]`); if(pr) pr.value=it.price;
-      const lt=wrap.querySelector(`input[data-lt="${idx}"]`); if(lt) lt.value=fmt((it.price||0)*(it.qty||1));
-      document.getElementById('totalDisp').textContent=fmt(itemsTotal(rec.items));
-    };
-    const sumRepairs=(it)=>{ it.price=Math.round((it.repairs||[]).reduce((s,r)=>s+(Number(r.price)||0),0)*100)/100; };
-    wrap.querySelectorAll('input[data-ri]').forEach(inp=>{
-      inp.oninput=()=>{
-        const [i,r]=inp.dataset.ri.split(':').map(Number), f=inp.dataset.rf;
-        rec.items[i].repairs[r][f]= f==='price' ? Number(inp.value) : inp.value;
-        sumRepairs(rec.items[i]); refreshLine(i);
-      };
-    });
-    wrap.querySelectorAll('button[data-radd]').forEach(btn=>{
-      btn.onclick=()=>{
-        const it=rec.items[+btn.dataset.radd]; it.repairs=it.repairs||[];
-        it.repairs.push({desc:'',price: it.repairs.length?0:(Number(it.price)||0)});
-        sumRepairs(it); drawItems(); document.getElementById('totalDisp').textContent=fmt(itemsTotal(rec.items));
-      };
-    });
-    wrap.querySelectorAll('button[data-rrm]').forEach(btn=>{
-      btn.onclick=()=>{
-        const [i,r]=btn.dataset.rrm.split(':').map(Number), it=rec.items[i];
-        it.repairs.splice(r,1); if(it.repairs.length) sumRepairs(it);
-        drawItems(); document.getElementById('totalDisp').textContent=fmt(itemsTotal(rec.items));
       };
     });
     wrap.querySelectorAll('button[data-rm]').forEach(btn=>{
@@ -864,7 +857,6 @@ function openJobForm(kind, id){
     rec.dueDate=document.getElementById('f_due').value;
     rec.notes=document.getElementById('f_notes').value;
     rec.paid=document.getElementById('f_paid').checked;
-    rec.items.forEach(it=>{ if(it.repairs){ it.repairs=it.repairs.filter(r=>(r.desc||'').trim()||Number(r.price)); if(it.repairs.length) it.price=Math.round(it.repairs.reduce((s,r)=>s+(Number(r.price)||0),0)*100)/100; else delete it.repairs; } });
     if(!rec.customerName){ toast('Customer name is required'); return; }
     const arr=state[kind];
     const i=arr.findIndex(x=>x.id===rec.id);
@@ -873,7 +865,7 @@ function openJobForm(kind, id){
       try{ rec.no=await claimNo(kind); }catch(e){ savingJob=false; toast('No internet — a new record needs a connection to get its number'); return; }
       savingJob=false;
     }
-    if(i>=0) arr[i]=rec; else arr.push(rec);
+    if(i>=0) arr[i]=rec; else { rec.createdAt=rec.createdAt||new Date().toISOString(); arr.push(rec); }
     upsertCustomerFromJob(rec);
     save(); closeModal(); render();
   };
@@ -921,13 +913,13 @@ function printJob(kind,id){
     <div class="pr-head">
       <div><img src="${LOGO_URI}" alt="${escapeHtml(s.name)}" style="max-width:220px;height:auto;display:block;margin-bottom:6px;"><div>${escapeHtml(s.reg)}</div>${s.addr.map(a=>`<div>${escapeHtml(a)}</div>`).join('')}
       <div>${escapeHtml(s.phone)} · ${escapeHtml(s.website)} · ${escapeHtml(s.email)}</div></div>
-      <div style="text-align:right"><h2>${heading}</h2><div>No. ${rec.no}</div><div>Date: ${rec.date||''}</div>${rec.dueDate?`<div>Due: ${rec.dueDate}</div>`:''}</div>
+      <div style="text-align:right"><h2>${heading}</h2><div>No. ${rec.no}</div><div>Date: ${rec.date||''}</div>${rec.createdAt?`<div>Time: ${clockOf(rec.createdAt)}</div>`:''}${rec.dueDate?`<div>Due: ${rec.dueDate}</div>`:''}</div>
     </div>
     <h3>Customer</h3>
     <div>${escapeHtml(rec.customerName)}${rec.contact?' · '+escapeHtml(rec.contact):''}${rec.email?' · '+escapeHtml(rec.email):''}</div>
     ${rec.serial?`<div>Serial: ${escapeHtml(rec.serial)}</div>`:''}
-    <table class="pr-table"><thead><tr><th>Model</th><th>Serial no.</th><th>Issue / error</th><th>Price</th><th>Qty</th><th>Total</th></tr></thead>
-    <tbody>${(rec.items||[]).map(i=>`<tr><td>${escapeHtml(i.model)}</td><td>${escapeHtml(i.serial)}</td><td>${escapeHtml(i.error)}</td><td>${fmt(i.price)}</td><td>${i.qty}</td><td>${fmt((i.price||0)*(i.qty||1))}</td></tr>`+(i.repairs||[]).map(r=>`<tr><td colspan="3" style="padding-left:18px;color:#333">– Repair: ${escapeHtml(r.desc||'')}</td><td style="color:#333">${fmt(r.price)}</td><td></td><td></td></tr>`).join('')).join('')}</tbody></table>
+    <table class="pr-table"><thead><tr><th>Model</th><th>Serial no.</th><th>${kind==='bookings'?'Issue / error':'Repair'}</th><th>Price</th><th>Qty</th><th>Total</th></tr></thead>
+    <tbody>${(rec.items||[]).map(i=>`<tr><td>${escapeHtml(i.model)}</td><td>${escapeHtml(i.serial)}</td><td>${escapeHtml(i.error)}</td><td>${fmt(i.price)}</td><td>${i.qty}</td><td>${fmt((i.price||0)*(i.qty||1))}</td></tr>`).join('')}</tbody></table>
     ${(rec.items||[]).some(i=>(i.photos||[]).length)?`<h3>Device photos</h3><div class="pr-photos">${(rec.items||[]).flatMap((i,idx)=>(i.photos||[]).map(p=>`<figure><img src="${p}"><figcaption>${escapeHtml(i.model||('Device '+(idx+1)))}</figcaption></figure>`)).join('')}</div>`:''}
     <div class="pr-total">Total: ${fmt(itemsTotal(rec.items))}${rec.paid?' — PAID':(kind==='invoices'?'':' — UNPAID')}</div>
     ${rec.notes?`<div style="margin-top:8px"><b>Notes:</b> ${escapeHtml(rec.notes)}</div>`:''}
@@ -1114,7 +1106,7 @@ function imgToJpeg(src,maxDim,alpha){
   });
 }
 async function buildJobPdf(kind,rec){
-  const s=state.settings, doc=new PdfDoc(), heading=kindHeading(kind);
+  const s=state.settings, doc=new PdfDoc(), heading=kindHeading(kind), errLbl=kind==='bookings'?'Issue / error':'Repair';
   const L=40, R=doc.W-40, CW=R-L, BOTTOM=doc.H-50;
   const logo=await imgToJpeg(LOGO_URI,700), mark=await imgToJpeg(MARK_URI,420,0.07);
   if(mark) doc.wm=doc.addImage(mark);
@@ -1133,6 +1125,7 @@ async function buildJobPdf(kind,rec){
   let ry=y+34;
   doc.text(R,ry,'No. '+rec.no,9.5,false,'r'); ry+=12;
   doc.text(R,ry,'Date: '+(rec.date||''),9.5,false,'r'); ry+=12;
+  if(rec.createdAt){ doc.text(R,ry,'Time: '+clockOf(rec.createdAt),9.5,false,'r'); ry+=12; }
   if(rec.dueDate) doc.text(R,ry,'Due: '+rec.dueDate,9.5,false,'r');
   y=Math.max(ly,y+70)+4; doc.line(L,y,R,y,1.5); y+=18;
   // customer
@@ -1144,7 +1137,7 @@ async function buildJobPdf(kind,rec){
   const cols=[110,90,140,65,35,75], al=['l','l','l','r','r','r'], PAD=4, LH=11;
   const drawRow=(cells,bold)=>{
     const wr=cells.map((c,i)=>pdfWrap(c,9,bold,cols[i]-2*PAD)), h=Math.max(...wr.map(a=>a.length||1))*LH+2*PAD;
-    if(ensure(h)&&!bold) drawRow(['Model','Serial no.','Issue / error','Price','Qty','Total'],true);
+    if(ensure(h)&&!bold) drawRow(['Model','Serial no.',errLbl,'Price','Qty','Total'],true);
     let x=L;
     cells.forEach((c,i)=>{
       doc.rect(x,y,cols[i],h,0.5);
@@ -1153,19 +1146,8 @@ async function buildJobPdf(kind,rec){
     });
     y+=h;
   };
-  drawRow(['Model','Serial no.','Issue / error','Price','Qty','Total'],true);
-  const drawSub=(desc,price)=>{
-    const w3=cols[0]+cols[1]+cols[2], wr=pdfWrap(desc,8.5,false,w3-2*PAD-12), h=Math.max(1,wr.length)*10.5+2*PAD-2;
-    ensure(h);
-    doc.rect(L,y,w3,h,0.5); doc.rect(L+w3,y,cols[3],h,0.5); doc.rect(L+w3+cols[3],y,cols[4],h,0.5); doc.rect(L+w3+cols[3]+cols[4],y,cols[5],h,0.5);
-    wr.forEach((l,k)=>doc.text(L+PAD+12,y+PAD+7+k*10.5,l,8.5,false,'l',0.25));
-    doc.text(L+w3+cols[3]-PAD,y+PAD+7,price,8.5,false,'r',0.25);
-    y+=h;
-  };
-  (rec.items||[]).forEach(i=>{
-    drawRow([i.model||'',i.serial||'',i.error||'',fmt(i.price),String(i.qty==null?1:i.qty),fmt((i.price||0)*(i.qty||1))],false);
-    (i.repairs||[]).forEach(r=>drawSub('- Repair: '+(r.desc||''),fmt(r.price)));
-  });
+  drawRow(['Model','Serial no.',errLbl,'Price','Qty','Total'],true);
+  (rec.items||[]).forEach(i=>drawRow([i.model||'',i.serial||'',i.error||'',fmt(i.price),String(i.qty==null?1:i.qty),fmt((i.price||0)*(i.qty||1))],false));
   y+=14;
   // photos
   const photos=[]; (rec.items||[]).forEach((i,idx)=>(i.photos||[]).forEach(p=>photos.push({p,cap:i.model||('Device '+(idx+1))})));
