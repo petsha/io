@@ -218,8 +218,14 @@ const DEFAULT_TERMS=`3-MONTH REPAIR WARRANTY – TERMS & CONDITIONS
 3. Data Backup: Customers are responsible for backing up all personal data before submitting their devices for repair. Kieltec does not guarantee data preservation and is not responsible for any data loss during the repair process.
 4. Warranty Claims: The device must be returned to Kieltec for inspection. Proof of repair or invoice is required. The warranty covers only the component repaired or replaced, not unrelated faults.
 Thank you for choosing Kieltec Repair.`;
-function termsHtml(s){
-  const lines=String(s.terms||DEFAULT_TERMS).split(/\r?\n/);
+const DEFAULT_QUOTE_TERMS=`QUOTATION – TERMS & CONDITIONS
+1. Validity: This quotation is valid for 10 working days from the date issued.
+2. Pricing: Prices are based on the faults found so far. If more faults are found during repair, we will contact you for approval before any extra work.
+3. Acceptance: Work starts once you accept this quotation. Parts are subject to availability.
+4. Warranty: Accepted repairs carry our 3-month repair warranty.
+Thank you for choosing Kieltec Repair.`;
+function termsHtml(s,kind){
+  const lines=String(kind==='quotes'?(s.quoteTerms||DEFAULT_QUOTE_TERMS):(s.terms||DEFAULT_TERMS)).split(/\r?\n/);
   return '<b>'+escapeHtml(lines[0])+'</b><br>'+lines.slice(1).map(escapeHtml).join('<br>');
 }
 function defaultState(){
@@ -545,7 +551,7 @@ function liveTitleCase(el){
 }
 
 /* every word starts with a capital letter while typing (not for emails, serials, searches, terms…) */
-const NOCAP=new Set(['f_email','c_email','d_email','s_email','s_web','s_accno','s_branch','s_reg','f_serial','c_serial','d_serial','s_terms','jobSearch','custSearch','mSearchInput','lg_e','lg_p','thSel']);
+const NOCAP=new Set(['f_email','c_email','d_email','s_email','s_web','s_accno','s_branch','s_reg','f_serial','c_serial','d_serial','s_terms','s_qterms','jobSearch','custSearch','mSearchInput','lg_e','lg_p','thSel']);
 document.addEventListener('input',(e)=>{
   const el=e.target; if(!el||e.isComposing) return;
   if(el.tagName!=='INPUT'&&el.tagName!=='TEXTAREA') return;
@@ -925,7 +931,7 @@ function printJob(kind,id){
     ${rec.notes?`<div style="margin-top:8px"><b>Notes:</b> ${escapeHtml(rec.notes)}</div>`:''}
     <div class="pr-terms">
       <b>Banking details:</b> ${escapeHtml(s.bankName)} · ${escapeHtml(s.accType)} · Acc ${escapeHtml(s.accNo)} · Branch ${escapeHtml(s.branchCode)}<br><br>
-      ${termsHtml(s)}
+      ${termsHtml(s,kind)}
     </div>`;
   printWithFilename(pdfFilename(rec, heading));
 }
@@ -1181,7 +1187,7 @@ async function buildJobPdf(kind,rec){
   doc.text(L,y,'Banking details:',8.5,true,'l',0.2); y+=11;
   pdfWrap([s.bankName,s.accType,'Acc '+(s.accNo||''),'Branch '+(s.branchCode||'')].join(' · '),8.5,false,CW).forEach(l=>{ ensure(11); doc.text(L,y,l,8.5,false,'l',0.2); y+=11; });
   y+=8;
-  const tl=String(s.terms||DEFAULT_TERMS).split(/\r?\n/);
+  const tl=String(kind==='quotes'?(s.quoteTerms||DEFAULT_QUOTE_TERMS):(s.terms||DEFAULT_TERMS)).split(/\r?\n/);
   tl.forEach((ln,i)=>{
     pdfWrap(ln,8.5,i===0,CW).forEach(l=>{ ensure(11); doc.text(L,y,l,8.5,i===0,'l',0.2); y+=11; });
   });
@@ -1643,6 +1649,7 @@ function renderSettings(main){
     <div class="field"><label>Account no.</label><input id="s_accno" value="${escapeHtml(s.accNo)}"></div>
     <div class="field"><label>Branch code</label><input id="s_branch" value="${escapeHtml(s.branchCode)}"></div>
     <div class="field" style="grid-column:1/-1"><label>Terms &amp; conditions (printed on every document)</label><textarea id="s_terms" rows="12">${escapeHtml(s.terms||DEFAULT_TERMS)}</textarea></div>
+    <div class="field" style="grid-column:1/-1"><label>Quotation terms &amp; conditions (printed on quotations only)</label><textarea id="s_qterms" rows="8">${escapeHtml(s.quoteTerms||DEFAULT_QUOTE_TERMS)}</textarea></div>
   </div>
   <div class="toolbar" style="margin-top:16px"><button class="btn" id="saveSettings">Save settings</button></div>
   </div>
@@ -1670,7 +1677,7 @@ function renderSettings(main){
     s.phone=document.getElementById('s_phone').value; s.website=document.getElementById('s_web').value; s.email=document.getElementById('s_email').value;
     s.bankName=document.getElementById('s_bank').value; s.accType=document.getElementById('s_acctype').value;
     s.accNo=document.getElementById('s_accno').value; s.branchCode=document.getElementById('s_branch').value;
-    s.terms=document.getElementById('s_terms').value;
+    s.terms=document.getElementById('s_terms').value; s.quoteTerms=document.getElementById('s_qterms').value;
     save(); toast('Settings saved'); render();
   };
   {
